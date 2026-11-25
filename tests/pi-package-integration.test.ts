@@ -53,14 +53,14 @@ it("loads the package entrypoint and executes fused tools in an all-enabled sess
 		}));
 
 		// Deterministic run: no background compaction pass and no provider retry.
-		// `tools.xdev` must be off: omp mounts `discoverable` tools (every extension
-		// tool, by default) under `xd://` while it is on, and this scenario's model
-		// calls `update_plan` directly as a top-level tool.
+		// `tools.commands` must be off: omp exposes `discoverable` tools (every
+		// extension tool, by default) as shell commands while it is on, and this
+		// scenario's model calls `update_plan` directly as a top-level tool.
 		const settings = await Settings.loadIsolated({
 			cwd,
 			agentDir,
 			inMemory: true,
-			overrides: { "compaction.enabled": false, "retry.enabled": false, "tools.xdev": false },
+			overrides: { "compaction.enabled": false, "retry.enabled": false, "tools.commands": false },
 		});
 		const model = createMockModel({
 			id: "sol-pi-package-model",
@@ -73,9 +73,9 @@ it("loads the package entrypoint and executes fused tools in an all-enabled sess
 							type: "toolCall",
 							name: "write",
 							arguments: {
-				path: "result.txt",
-				content: "package integration passed\n",
-				then_run: { command: "cat result.txt" },
+								path: "result.txt",
+								content: "package integration passed\n",
+								then_run: { command: "cat result.txt" },
 							},
 						},
 					],
@@ -123,7 +123,7 @@ it("loads the package entrypoint and executes fused tools in an all-enabled sess
 		);
 		expect(entry).toBeDefined();
 		// The extension's own tools, not the built-ins it also re-registers: with
-		// `tools.xdev` off, every registered tool is presented top-level, so an
+		// `tools.commands` off, every registered tool is presented top-level, so an
 		// all-enabled config must surface all four mechanisms' tools by name.
 		expect([...(entry?.tools.keys() ?? [])]).toEqual(
 			expect.arrayContaining(["edit", "write", "obs_recall", "update_plan"]),

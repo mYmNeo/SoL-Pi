@@ -33,10 +33,8 @@
  */
 
 import * as agentCore from "@oh-my-pi/pi-agent-core";
-import type { ExtensionContext, SessionEntry } from "@oh-my-pi/pi-coding-agent";
-import type { Theme } from "@oh-my-pi/pi-tui/theme";
+import type { ExtensionContext, ExtensionTheme, SessionEntry } from "@oh-my-pi/pi-coding-agent";
 
-export type { Theme } from "@oh-my-pi/pi-tui/theme";
 export type { AgentMessage, CutPointResult } from "@oh-my-pi/pi-agent-core";
 
 /** Crude byte-to-token ratio used by the degraded path when no tokenizer exists. */
@@ -293,7 +291,7 @@ export function isOmpContext(_ctx: ExtensionContext): true {
 // ---------------------------------------------------------------------------
 
 /** A theme is the renderer argument exposing `fg`; this is how the two argument layouts are told apart. */
-function isTheme(value: unknown): value is Theme {
+function isTheme(value: unknown): value is ExtensionTheme {
  if (typeof value !== "object" || value === null || !("fg" in value)) return false;
  return typeof value.fg === "function";
 }
@@ -308,7 +306,7 @@ function isTheme(value: unknown): value is Theme {
  * layouts apart deterministically.
  */
 export function rendererArgs(hostArgs: readonly unknown[]): {
- theme: Theme | undefined;
+ theme: ExtensionTheme | undefined;
  options: unknown;
  context: unknown;
 } {
@@ -331,7 +329,7 @@ function plain(text: string): string {
  return text;
 }
 
-function createFallbackTheme(): Theme {
+function createFallbackTheme(): ExtensionTheme {
  const fallback = {
   fg: (_color: string, text: string) => text,
   fgResolved: (_color: string, text: string) => text,
@@ -349,19 +347,18 @@ function createFallbackTheme(): Theme {
   getBgHex: () => "",
   status: { success: "", error: "", warning: "", info: "" },
  };
- // `Theme` is a class with many unrelated members the extension never reads.
  // Only the rendering surface above is meaningful here.
- return fallback as unknown as Theme;
+ return fallback as unknown as ExtensionTheme;
 }
 
-let fallbackTheme: Theme | undefined;
+let fallbackTheme: ExtensionTheme | undefined;
 
 /**
  * The theme itself, or a never-throwing identity stand-in when the host could
  * not supply one. Any non-nullish value is returned untouched, so a caller's
  * own theme object — including a test double — keeps its exact behavior.
  */
-export function themeOf(theme: Theme | undefined): Theme {
+export function themeOf(theme: ExtensionTheme | undefined): ExtensionTheme {
  if (theme !== undefined && theme !== null) return theme;
  fallbackTheme ??= createFallbackTheme();
  return fallbackTheme;

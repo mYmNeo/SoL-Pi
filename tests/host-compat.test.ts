@@ -4,8 +4,7 @@
  */
 
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
-import type { ExtensionContext, SessionEntry } from "@oh-my-pi/pi-coding-agent";
-import type { Theme } from "@oh-my-pi/pi-tui/theme";
+import type { ExtensionContext, ExtensionTheme, SessionEntry } from "@oh-my-pi/pi-coding-agent";
 import { describe, expect, it } from "bun:test";
 import {
 	estimateMessages,
@@ -173,7 +172,7 @@ describe("host compatibility layer", () => {
 	});
 
 	it("identifies the theme whatever position the host passes it in", () => {
-		const theme = { fg: (_color: string, text: string) => text } as unknown as Theme;
+		const theme = { fg: (_color: string, text: string) => text } as unknown as ExtensionTheme;
 		const options = { expanded: false, isPartial: false };
 		const args = { path: "target.ts" };
 		const trailing = { cwd: "/tmp" };
@@ -195,7 +194,7 @@ describe("host compatibility layer", () => {
 	});
 
 	it("never yields a theme without the styling surface renderers call", () => {
-		const supplied = { fg: (_color: string, text: string) => text } as unknown as Theme;
+		const supplied = { fg: (_color: string, text: string) => text } as unknown as ExtensionTheme;
 		expect(themeOf(supplied)).toBe(supplied);
 
 		const fallbacks = [themeOf(undefined), themeOf(null as unknown as undefined)];

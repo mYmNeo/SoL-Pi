@@ -4,10 +4,9 @@
  */
 import type { AgentToolResult } from "@oh-my-pi/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { Text } from "@oh-my-pi/pi-tui";
 import { Type } from "@oh-my-pi/omptype/typebox";
 import { rendererArgs, themeOf } from "../../host-compat.ts";
-import { renderSolPiTool } from "../../tui.ts";
+import { renderSolPiTool, textRows } from "../../tui.ts";
 import { PLAN_STATUSES, type PlanStep } from "./plan.ts";
 
 export type PlanProgress = {
@@ -76,7 +75,7 @@ export function registerOnlineTools(pi: ExtensionAPI, handlers: OnlineToolHandle
 				ui,
 				"Online Context Compact",
 				"compacts only when projected savings are positive",
-				new Text(ui.fg("dim", `Plan: ${args.steps.length} steps, ${completed} completed`), 0, 0),
+				textRows(ui.fg("dim", `Plan: ${args.steps.length} steps, ${completed} completed`)),
 			);
 		},
 		renderResult(result, options, theme, args) {
@@ -88,10 +87,8 @@ export function registerOnlineTools(pi: ExtensionAPI, handlers: OnlineToolHandle
 				ui,
 				"Online Context Compact",
 				"compacts only when projected savings are positive",
-				new Text(
+				textRows(
 					ui.fg(isPartial ? "warning" : "dim", isPartial ? "Updating plan..." : boundary ? "Progress boundary recorded" : "Plan recorded"),
-					0,
-					0,
 				),
 			);
 		},

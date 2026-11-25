@@ -3,9 +3,15 @@
  * SPDX-License-Identifier: MIT
  */
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
-import type { ExtensionAPI, ExtensionContext, SessionEntry, ToolDefinition } from "@oh-my-pi/pi-coding-agent";
-import type { Component } from "@oh-my-pi/pi-tui";
-import type { Theme } from "@oh-my-pi/pi-tui/theme";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+	ExtensionRender,
+	ExtensionRows,
+	ExtensionTheme,
+	SessionEntry,
+	ToolDefinition,
+} from "@oh-my-pi/pi-coding-agent";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,11 +21,11 @@ export const plainTheme = {
 	fg: (_color: string, text: string) => text,
 	bg: (_color: string, text: string) => text,
 	bold: (text: string) => text,
-} as unknown as Theme;
+} as unknown as ExtensionTheme;
 
-export function componentText(component: Component, width = 120): string {
-	return component
-		.render(width)
+export function componentText(component: ExtensionRender | undefined, width = 120): string {
+	const rows = component as unknown as ExtensionRows | undefined;
+	return (rows?.render?.(width) ?? [])
 		.map((line) => line.trimEnd())
 		.join("\n");
 }

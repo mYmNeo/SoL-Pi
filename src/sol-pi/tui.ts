@@ -3,9 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-import type { ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { type Component, Container, Text } from "@oh-my-pi/pi-tui";
-import type { Theme } from "@oh-my-pi/pi-tui/theme";
+import type { ExtensionContext, ExtensionRows, ExtensionTheme } from "@oh-my-pi/pi-coding-agent";
+import { wrap } from "@oh-my-pi/pi-tui/text/width";
 import { themeOf } from "./host-compat.ts";
 
 export type SolPiTuiMechanism =
@@ -37,19 +36,29 @@ export function formatSavingsBytes(value: number): string {
 	return `${INTEGER_FORMAT.format(bytes)} B removed from future prompts`;
 }
 
+/** Plain text wrapped at the width, as the removed pi-tui `Text` component drew it. */
+export function textRows(text: string): ExtensionRows {
+	return { render: (width) => (text === "" ? [] : wrap(text, width)) };
+}
+
 export function renderSolPiTool(
-	theme: Theme,
+	theme: ExtensionTheme,
 	mechanism: SolPiTuiMechanism,
 	saving: string,
-	base?: Component,
-): Component {
+	base?: ExtensionRows,
+): ExtensionRows {
 	const active = themeOf(theme);
-	const container = new Container();
 	const title = `${active.fg("warning", "⚡")} ${active.fg("accent", active.bold(`SoL-Pi · ${mechanism}`))}`;
-	container.addChild(new Text(title, 0, 0));
-	container.addChild(new Text(active.fg("success", `Money saved · ${saving}`), 0, 0));
-	if (base) container.addChild(base);
-	return container;
+	const savings = active.fg("success", `Money saved · ${saving}`);
+	const titleRows = textRows(title);
+	const savingsRows = textRows(savings);
+	return {
+		render: (width) => [
+			...titleRows.render(width),
+			...savingsRows.render(width),
+			...(base?.render(width) ?? []),
+		],
+	};
 }
 
 export function showSolPiSavings(

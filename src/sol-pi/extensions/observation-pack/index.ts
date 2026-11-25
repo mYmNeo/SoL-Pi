@@ -15,11 +15,10 @@
 
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext, ExtensionFactory } from "@oh-my-pi/pi-coding-agent";
-import { Text } from "@oh-my-pi/pi-tui";
 import { Type } from "@oh-my-pi/omptype/typebox";
 import { rendererArgs, themeOf } from "../../host-compat.ts";
 import { runtimeRoot } from "../../runtime-paths.ts";
-import { formatSavingsCount, renderSolPiTool, showSolPiSavings } from "../../tui.ts";
+import { formatSavingsCount, renderSolPiTool, showSolPiSavings, textRows } from "../../tui.ts";
 import { createLedger, type Ledger } from "./ledger.ts";
 import {
 	countLines,
@@ -116,7 +115,7 @@ export function createObservationPackExtension(): ExtensionFactory {
 				const resolved = themeOf(theme);
 				const params = hostArgs[0] as { id: string; offset?: number } | undefined;
 				const offset = params?.offset ?? 0;
-				const base = new Text(resolved.fg("dim", `Recall ${params?.id} from byte ${offset}`), 0, 0);
+				const base = textRows(resolved.fg("dim", `Recall ${params?.id} from byte ${offset}`));
 				return renderSolPiTool(resolved, "Observation Pack", "full observation replay avoided", base);
 			},
 			renderResult: (...hostArgs) => {
@@ -125,15 +124,13 @@ export function createObservationPackExtension(): ExtensionFactory {
 				const result = hostArgs[0] as { details?: { bytes?: number; lines?: number } } | undefined;
 				const isPartial = (options as { isPartial?: boolean } | undefined)?.isPartial === true;
 				const details = result?.details;
-				const base = new Text(
+				const base = textRows(
 					resolved.fg(
 						isPartial ? "warning" : "dim",
 						isPartial
 							? "Recalling the requested slice..."
 							: `Recalled ${details?.bytes ?? 0} bytes across ${details?.lines ?? 0} lines`,
 					),
-					0,
-					0,
 				);
 				return renderSolPiTool(resolved, "Observation Pack", "full observation replay avoided", base);
 			},

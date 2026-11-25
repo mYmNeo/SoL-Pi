@@ -213,9 +213,9 @@ async function runBoundaryScenario(phases: 1 | 2): Promise<void> {
 
 		// Deterministic run: automatic compaction and provider retry are disabled, so
 		// every effect observed below is the extension's own doing.
-		// `tools.xdev` must be off: omp mounts discoverable tools (every extension
-		// tool, by default) under `xd://`, and this scenario calls `update_plan`
-		// directly as a top-level tool.
+		// `tools.commands` must be off: omp exposes discoverable tools (every
+		// extension tool, by default) as shell commands, and this scenario calls
+		// `update_plan` directly as a top-level tool.
 		// `compaction.autoContinue` must be off: the extension already resumes via
 		// the stop-hook continuation, and the host's post-compact resume would
 		// start another plan cycle against the summarized context.
@@ -226,7 +226,7 @@ async function runBoundaryScenario(phases: 1 | 2): Promise<void> {
 			overrides: {
 				"compaction.enabled": false,
 				"retry.enabled": false,
-				"tools.xdev": false,
+				"tools.commands": false,
 				"compaction.autoContinue": false,
 			},
 		});
@@ -290,8 +290,8 @@ async function runBoundaryScenario(phases: 1 | 2): Promise<void> {
 		session = created.session;
 		expect(created.extensionsResult.errors).toEqual([]);
 		await initializeExtensions(session, {
-			reportSendError: () => {},
-			reportRuntimeError: () => {},
+			reportSendError: () => { },
+			reportRuntimeError: () => { },
 		});
 		// omp presents extension tools as `discoverable` rather than top-level
 		// active, so registration (plus the real execution asserted below) is the

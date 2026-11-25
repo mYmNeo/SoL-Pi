@@ -34,11 +34,9 @@ import {
 // annotation stays on omptype. It is erased at compile time and never reaches
 // the value boundary where the two instances above must agree.
 import { type AnySchema } from "@oh-my-pi/omptype/typebox";
-import { type Component, Text } from "@oh-my-pi/pi-tui";
-import type { Theme } from "@oh-my-pi/pi-tui/theme";
-import { type ToolRenderer, toolRenderers } from "@oh-my-pi/pi-tui/tools";
+import type { ExtensionRows, ExtensionTheme } from "@oh-my-pi/pi-coding-agent";
 import { rendererArgs, themeOf } from "../../host-compat.ts";
-import { renderSolPiTool, showSolPiSavings } from "../../tui.ts";
+import { renderSolPiTool, showSolPiSavings, textRows } from "../../tui.ts";
 import { resolveToolPath } from "./file-queue.ts";
 import {
 	createThenRunSchema,
@@ -167,24 +165,7 @@ function normalizeMutationInput(input: Record<string, unknown>, cwd: string): Re
 	return normalized;
 }
 
-/**
- * Invoke a host renderer, tolerating its absence or failure.
- *
- * The legacy built-in definitions ship no renderers at all, and the canonical
- * registry renderers expect the live render context and a full theme. Neither
- * may cost the caller its tool card, so a missing or throwing renderer renders
- * nothing here rather than propagating out of the render pass.
- */
-function safeRender(render: unknown, args: readonly unknown[]): Component | undefined {
-	if (typeof render !== "function") return undefined;
-	try {
-		return (render as (...callArgs: readonly unknown[]) => Component | undefined)(...args);
-	} catch {
-		return undefined;
-	}
-}
-
-/** The result's own text, themed, for when no host renderer could draw it. */
+/** The result's own text, themed, when no host result renderer draws it. */
 function resultText(result: unknown): string {
 	if (typeof result !== "object" || result === null || !("content" in result) || !Array.isArray(result.content)) {
 		return "";
@@ -198,64 +179,25 @@ function resultText(result: unknown): string {
 		.join("\n");
 }
 
-/**
- * The header line the host itself falls back to when a tool renders no call.
- * Defining `renderCall` suppresses that fallback, so a wrapper that has nothing
- * better to show must still name the tool and its target.
- */
-function fallbackCall(label: string, target: string, theme: Theme): Component {
+/** A minimal mutation header, since custom rows replace the native terminal card. */
+function fallbackCall(label: string, target: string, theme: ExtensionTheme): ExtensionRows {
 	const path = theme.fg("accent", target);
-	return new Text(theme.fg("toolTitle", theme.bold(`${label} ${path}`)), 0, 0);
+	return textRows(theme.fg("toolTitle", theme.bold(`${label} ${path}`)));
 }
 
-/**
- * The host's canonical renderer for a tool this extension replaces.
- *
- * omp 18.2.5 moved the tool renderers out of `@oh-my-pi/pi-coding-agent` into
- * `@oh-my-pi/pi-tui`, whose root barrel does not re-export them. A compiled
- * `omp` serves that package through its bundled `tools` barrel only: the
- * individual `tools/*` modules resolve under `bun test` but fail to load in a
- * real run, because the bundled host graph reaches them through an unresolvable
- * transitive edge. The registry the transcript itself renders from is therefore
- * the supported source. A lookup that finds nothing is not fatal — the callers
- * below fall back to their own header or the result's text.
- */
-type CanonicalRenderer = ToolRenderer;
-
-/**
- * Wrap the host's canonical renderer for a mutated tool, prefixing the SoL-Pi
- * savings banner only when this call actually fused a command.
- *
- * `then_run` is read from the call's own arguments — `renderCall`'s first
- * argument, or the trailing args slot omp passes to `renderResult` — never from
- * a positional render context, because `renderCall` gets `(args, options,
- * theme)` and `renderResult` gets `(result, options, theme, args)`.
- */
-function fusedCall(
-	renderer: CanonicalRenderer | undefined,
-	label: string,
-	target: string,
-	hostArgs: readonly unknown[],
-): Component {
-	const { theme, options } = rendererArgs(hostArgs);
+/** Prefix the savings banner only when this call actually fused a command. */
+function fusedCall(label: string, target: string, hostArgs: readonly unknown[]): ExtensionRows {
+	const { theme } = rendererArgs(hostArgs);
 	const resolved = themeOf(theme);
-	const base =
-		renderer === undefined ? undefined : safeRender(renderer.renderCall, [hostArgs[0], options, resolved]);
-	if (thenRunRequested(hostArgs[0])) return renderSolPiTool(resolved, "Action Fusion", SAVINGS, base);
-	return base ?? fallbackCall(label, target, resolved);
+	const base = fallbackCall(label, target, resolved);
+	return thenRunRequested(hostArgs[0]) ? renderSolPiTool(resolved, "Action Fusion", SAVINGS, base) : base;
 }
 
-function fusedResult(renderer: CanonicalRenderer | undefined, hostArgs: readonly unknown[]): Component {
-	const { theme, options, context } = rendererArgs(hostArgs);
+function fusedResult(hostArgs: readonly unknown[]): ExtensionRows {
+	const { theme, context } = rendererArgs(hostArgs);
 	const resolved = themeOf(theme);
-	const base =
-		renderer === undefined
-			? undefined
-			: safeRender(renderer.renderResult, [hostArgs[0], options, resolved, context]);
-	if (thenRunRequested(context)) return renderSolPiTool(resolved, "Action Fusion", SAVINGS, base);
-	// A result that renders nothing would drop the model-visible output, so fall
-	// back to the result's own text.
-	return base ?? new Text(resolved.fg("toolOutput", resultText(hostArgs[0])), 0, 0);
+	const base = textRows(resolved.fg("toolOutput", resultText(hostArgs[0])));
+	return thenRunRequested(context) ? renderSolPiTool(resolved, "Action Fusion", SAVINGS, base) : base;
 }
 
 export function createActionFusionExtension(options: ActionFusionOptions = {}): ExtensionFactory {
@@ -269,8 +211,6 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 	return (pi: ExtensionAPI) => {
 		const editParameters = withThenRun(baseEdit(process.cwd()).parameters, EDIT_THEN_RUN_DESCRIPTION);
 		const writeParameters = withThenRun(baseWrite(process.cwd()).parameters, WRITE_THEN_RUN_DESCRIPTION);
-		const editRenderer = toolRenderers["edit"];
-		const writeRenderer = toolRenderers["write"];
 
 		pi.registerTool({
 			...baseEdit(process.cwd()),
@@ -296,8 +236,8 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 				}
 				return result;
 			},
-			renderCall: (...hostArgs) => fusedCall(editRenderer, "edit", editTargetLabel(hostArgs[0]), hostArgs),
-			renderResult: (...hostArgs) => fusedResult(editRenderer, hostArgs),
+			renderCall: (...hostArgs) => fusedCall("edit", editTargetLabel(hostArgs[0]), hostArgs),
+			renderResult: (...hostArgs) => fusedResult(hostArgs),
 		});
 
 		pi.registerTool({
@@ -323,9 +263,8 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 				}
 				return result;
 			},
-			renderCall: (...hostArgs) =>
-				fusedCall(writeRenderer, "write", writeTargetPath(hostArgs[0]) ?? "", hostArgs),
-			renderResult: (...hostArgs) => fusedResult(writeRenderer, hostArgs),
+			renderCall: (...hostArgs) => fusedCall("write", writeTargetPath(hostArgs[0]) ?? "", hostArgs),
+			renderResult: (...hostArgs) => fusedResult(hostArgs),
 		});
 	};
 }

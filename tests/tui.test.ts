@@ -3,21 +3,20 @@
  * SPDX-License-Identifier: MIT
  */
 
-import type { ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { Text } from "@oh-my-pi/pi-tui";
-import type { Theme } from "@oh-my-pi/pi-tui/theme";
+import type { ExtensionContext, ExtensionTheme } from "@oh-my-pi/pi-coding-agent";
 import { afterEach, describe, expect, it, mock, vi } from "bun:test";
 import {
 	formatSavingsBytes,
 	formatSavingsCount,
 	renderSolPiTool,
 	showSolPiSavings,
+	textRows,
 } from "../src/sol-pi/tui.ts";
 
 const theme = {
 	fg: (_color: string, text: string) => text,
 	bold: (text: string) => text,
-} as unknown as Theme;
+} as unknown as ExtensionTheme;
 
 function uiContext(mode: ExtensionContext["mode"]) {
 	const notify = mock();
@@ -34,15 +33,15 @@ describe("SoL-Pi TUI savings presentation", () => {
 		vi.useRealTimers();
 	});
 
-	it("renders an English lightning header and measurable savings above the original tool component", () => {
-		const component = renderSolPiTool(
+	it("renders an English lightning header and measurable savings above the original tool rows", () => {
+		const rows = renderSolPiTool(
 			theme,
 			"Action Fusion",
 			"1 model round-trip avoided",
-			new Text("original edit renderer", 0, 0),
+			textRows("original edit renderer"),
 		);
 
-		expect(component.render(100).map((line) => line.trimEnd()).join("\n")).toBe(
+		expect(rows.render(100).map((line) => line.trimEnd()).join("\n")).toBe(
 			"⚡ SoL-Pi · Action Fusion\nMoney saved · 1 model round-trip avoided\noriginal edit renderer",
 		);
 	});
