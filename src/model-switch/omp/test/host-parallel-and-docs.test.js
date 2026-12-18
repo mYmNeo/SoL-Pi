@@ -122,6 +122,12 @@ test('one outer reservation includes three transient retries and the fourth disp
     assert.equal(requests[0].options.apiKey, 'test-key');
     assert.deepEqual(requests[0].options.headers, { Authorization: 'Bearer test-key' });
     assert.equal(calls, 4); assert.deepEqual(waits, [5000, 10000, 20000]);
+    let options;
+    h.ctx.modelRegistry.getApiKeyAndHeaders = async () => ({ ok: true, env: { HTTPS_PROXY: 'http://proxy.test' } });
+    await callCheap(h.ctx, { ...model, maxTokens: 4096 }, { system: 'system', user: 'user' }, undefined,
+      async (_selected, _context, request) => { options = request; return { stopReason: 'stop', ...result('verified') }; });
+    assert.equal('apiKey' in options, false); assert.equal(options.maxTokens, 4096);
+    assert.deepEqual(options.env, { HTTPS_PROXY: 'http://proxy.test' });
     h.ctx.modelRegistry.getApiKeyAndHeaders = async () => ({ ok: false, error: 'credentials unavailable' });
     const denied = await callCheap(h.ctx, model, { system: 'system', user: 'user' }, undefined, async () => assert.fail('must not dispatch without authentication'));
     assert.equal(denied.ok, false); assert.equal(denied.error, 'auth'); assert.equal(denied.detail, 'credentials unavailable');

@@ -49,9 +49,13 @@ async function callOnce(ctx, model, { system, user, images = [], signal, maxToke
   try {
     const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
     if (!auth.ok) return { ok: false, error: "auth", detail: auth.error, usage: null };
+    const outputCap = typeof model.maxTokens === "number" && model.maxTokens > 0 ? Math.min(maxTokens, model.maxTokens) : maxTokens;
     const res = await completeCall(model,
       { systemPrompt: [system], messages: [{ role: "user", content: [{ type: "text", text: user }, ...images], timestamp: Date.now() }] },
-      { maxTokens, signal, cacheRetention: "none", ...(auth.apiKey ? { apiKey: auth.apiKey } : {}), headers: auth.headers });
+      { maxTokens: outputCap, signal, cacheRetention: "none",
+        ...(auth.apiKey === undefined ? {} : { apiKey: auth.apiKey }),
+        ...(auth.headers === undefined ? {} : { headers: auth.headers }),
+        ...(auth.env === undefined ? {} : { env: auth.env }) });
     const text = (res?.content ?? []).filter((b) => b?.type === "text").map((b) => b.text).join("");
     if (res?.stopReason !== "stop" || !text.trim()) {
       return { ok: false, error: res?.stopReason ?? "no_reply", detail: String(res?.errorMessage ?? "").slice(0, 200), usage: res?.usage ?? null };
