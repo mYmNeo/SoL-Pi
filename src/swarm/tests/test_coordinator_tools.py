@@ -418,7 +418,7 @@ class CoordinatorShell(unittest.TestCase):
         node = shutil.which('node')
         if not node:
             self.skipTest('Node required')
-        module = (helpers.REPO / 'sol_pi_swarm/runtime/pi_extensions/coordinator-shell.mjs').as_uri()
+        module = (helpers.REPO / 'sol_pi_swarm/runtime/omp_extensions/coordinator-shell.mjs').as_uri()
         source = '''import assert from 'node:assert/strict';
 import {coordinatorShell} from MODULE;
 const calls=[];const base={description:'bash',execute:async(...a)=>{calls.push(a[1].timeout);return {content:[]};}};

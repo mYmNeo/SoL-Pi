@@ -27,7 +27,7 @@ NAME = re.compile(r'^[a-z][a-z0-9_-]{0,39}$')
 IDENTITY = ['-c', 'user.name=SoL-Pi Swarm', '-c', 'user.email=sol-pi-swarm@localhost', '-c', 'commit.gpgsign=false',
             '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false']
 # Never seeded into a line from the project template: git metadata and runtime project settings.
-SKIP_SEED = {'.git', '.pi'}
+SKIP_SEED = {'.git', '.omp'}
 SEEDING = 'seeding'
 # How long a join waits for a line that another entry of the same dispatch is creating.
 JOIN_WAIT = 60

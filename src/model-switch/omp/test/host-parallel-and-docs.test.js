@@ -42,11 +42,11 @@ test('parallel result hooks precede both receipts; restart reoffers only a lost 
 test('first-extension wins cannot mask startup policy or synthesized SDK bash; missing factory warns once', async () => {
   for (const kind of ['base', 'load', 'startup', 'inactive', 'missing', 'stock']) {
     const h = harness(OPUS); h.ctx.mode = 'tui';
-    const stock = h.pi.getAllTools()[0], remote = { ...stock, sourceInfo: { source: 'local', path: '/policy' } };
+    const stock = h.pi.getAllTools()[0], remote = { ...stock, sourceInfo: { source: 'extension', path: '/policy' } };
     let policy = kind === 'load', own;
     if (kind === 'inactive') h.pi.getActiveTools = () => [];
-    h.pi.getAllTools = () => [own ?? (policy ? remote : kind === 'base' ? { ...stock, promptGuidelines: undefined } : stock)];
-    h.pi.registerTool = def => { own = { ...def, sourceInfo: { source: 'local', path: '/solpi' } }; };
+    h.pi.getAllTools = () => [own ?? (policy ? remote : kind === 'base' ? { ...stock, sourceInfo: { source: 'extension', path: '/policy' } } : stock)];
+    h.pi.registerTool = def => { own = { ...def, sourceInfo: { source: 'extension', path: def.sourcePath } }; };
     current.installWith(h.pi, kind === 'missing' ? null : () => ({ ...stock, description: 'stock' }));
     await h.handlers.get('session_start')({}, h.ctx);
     if (kind === 'startup') policy = true;
@@ -58,12 +58,17 @@ test('first-extension wins cannot mask startup policy or synthesized SDK bash; m
   }
 });
 
-test('a bundled Pi executable resolves its stock factory with no adjacent installed peer', async t => {
-  const host = tempDir(t), bundle = join(host, 'dist', 'bundle'), cli = join(bundle, 'cli.js'); mkdirSync(bundle, { recursive: true });
-  writeFileSync(join(host, 'package.json'), JSON.stringify({ type: 'module', name: '@earendil-works/pi-coding-agent', main: 'dist/index.js' }));
-  writeFileSync(cli, ''); writeFileSync(join(bundle, 'index.js'), 'export function createBashToolDefinition() {}');
-  const sdk = await current.piPackage(cli, () => { throw Error('native import misses loader alias'); });
-  assert.equal(typeof sdk.createBashToolDefinition, 'function');
+test('omp-shaped built-in provenance enables Claude wrapping without prompt guidelines', async () => {
+  const h = harness(OPUS);
+  assert.equal(h.pi.getAllTools()[0].promptGuidelines, undefined);
+  h.pi.registerTool = def => { h.own = { ...def, sourceInfo: { source: 'extension', path: def.sourcePath } }; h.pi.getAllTools = () => [h.own]; };
+  current.installWith(h.pi, () => ({ ...h.pi.getAllTools()[0], description: 'stock' }));
+  await h.handlers.get('session_start')({}, h.ctx);
+  await h.handlers.get('before_agent_start')({}, h.ctx);
+  assert.ok(h.own, 'built-in omp bash is wrapped');
+  assert.equal(records(h, 'bash-yield-skipped').length, 0);
+  for (const model of [SOL, OPUS]) await h.pi.setModel(model);
+  assert.equal(records(h, 'bash-yield-skipped').length, 0, 'omp keeps the extension path across model switches');
 });
 
 test('only confirmed edited bytes survive; denied, unmatched and shell-inferred paths never disclose disk', async t => {
@@ -99,10 +104,27 @@ test('README identifies the yielded-output bash redaction boundary', () => {
 
 test('one outer reservation includes three transient retries and the fourth dispatch', async () => {
   for (const model of [SOL, OPUS]) {
-    const waits = [], h = harness(model, { callCheap: (...args) => callCheap(...args, async ms => { waits.push(ms); }) });
-    let calls = 0; h.ctx.modelRegistry.complete = async () => ++calls < 4 ? { stopReason: 'error', errorMessage: '503' } : { stopReason: 'stop', ...result('verified') };
-    await startStint(h); await finishStint(h); await view(h);
-    assert.equal(calls, 4); assert.deepEqual(waits, [5000, 10000, 20000]); assert.deepEqual(records(h, 'handback-note-attempt').map(e => e.data.attempt), [1]);
+    let calls = 0;
+    const requests = [];
+    const transport = async (selected, context, options) => {
+      requests.push({ selected, context, options });
+      return ++calls < 4 ? { stopReason: 'error', errorMessage: '503' } : { stopReason: 'stop', ...result('verified') };
+    };
+    const waits = [], h = harness(model);
+    h.ctx.modelRegistry.getApiKeyAndHeaders = async selected => {
+      assert.equal(selected.id, model.id);
+      return { ok: true, apiKey: 'test-key', headers: { Authorization: 'Bearer test-key' } };
+    };
+    const reply = await callCheap(h.ctx, model, { system: 'system', user: 'user' }, async ms => { waits.push(ms); }, transport);
+    assert.equal(reply.ok, true); assert.equal(reply.text, 'verified');
+    assert.equal(requests.length, 4);
+    assert.deepEqual(requests[0].context.systemPrompt.length, 1);
+    assert.equal(requests[0].options.apiKey, 'test-key');
+    assert.deepEqual(requests[0].options.headers, { Authorization: 'Bearer test-key' });
+    assert.equal(calls, 4); assert.deepEqual(waits, [5000, 10000, 20000]);
+    h.ctx.modelRegistry.getApiKeyAndHeaders = async () => ({ ok: false, error: 'credentials unavailable' });
+    const denied = await callCheap(h.ctx, model, { system: 'system', user: 'user' }, undefined, async () => assert.fail('must not dispatch without authentication'));
+    assert.equal(denied.ok, false); assert.equal(denied.error, 'auth'); assert.equal(denied.detail, 'credentials unavailable');
   }
   assert.match(readme, /outer writer attempts[^.]*inner retries/i);
 });

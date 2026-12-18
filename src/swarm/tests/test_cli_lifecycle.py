@@ -82,7 +82,7 @@ class FailedBeforeStart(unittest.TestCase):
         project = helpers.git_repo(self.base / 'project')
         with mock.patch.object(setup, 'import_project', side_effect=RuntimeError('boom')):
             with self.assertRaises(RuntimeError):
-                setup.prepare(project, 'Do it.', None, {'runtime': {'pi': {'sol_pi': False}}}, runs_dir=self.base / 'runs')
+                setup.prepare(project, 'Do it.', None, {'runtime': {'omp': {'sol_pi': False}}}, runs_dir=self.base / 'runs')
         (root,) = (self.base / 'runs').iterdir()
         state = read_json(root / 'state.json')
         self.assertEqual(state['status'], 'failed')

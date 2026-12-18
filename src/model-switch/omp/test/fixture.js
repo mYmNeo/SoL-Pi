@@ -24,7 +24,7 @@ function harness(model = SOL, opts = {}, entries = []) {
     modelRegistry: { find: (p, id) => models.find(m => m.provider === p && m.id === id), getAvailable: () => models, hasConfiguredAuth: () => true } };
   const add = e => { const entry = { ...e, id: `entry-${seq++}` }; entries.push(entry); return entry; };
   const pi = { appendEntry: (customType, data) => add({ type: 'custom', customType, data }), on: (n, fn) => handlers.set(n, fn),
-    registerTool: def => tools.set(def.name, def), getSettings: () => ({ shellPath: '/bin/bash', shellCommandPrefix: 'export CONFIGURED_SHELL_PREFIX=present' }),
+    registerTool: def => tools.set(def.name, def),
     setModel: async m => { ctx.model = m; add({ type: 'model_change', provider: m.provider, modelId: m.id }); await handlers.get('model_select')?.({ model: m, source: 'set' }, ctx); return true; } };
   const options = { readFile: () => null, ...opts };
   pi.getAllTools = builtinTools;

@@ -3,15 +3,15 @@
  * SPDX-License-Identifier: MIT
  */
 
-// Coordinator request evidence and bounded shell via the public Pi extension API.
+// Coordinator request evidence and bounded shell via omp's public extension API.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { createBashTool } from "@earendil-works/pi-coding-agent";
+import { createBashToolDefinition } from "@oh-my-pi/pi-coding-agent/extensibility/legacy-pi-coding-agent-shim";
 import { coordinatorShell } from "./coordinator-shell.mjs";
 
 export default function (pi: any) {
   const observeLimit = Number(process.env.SWARM_COORDINATOR_OBSERVE_LIMIT ?? 0) || 0;
-  pi.registerTool(coordinatorShell(createBashTool(process.cwd()), 60, (data: any) =>
+  pi.registerTool(coordinatorShell(createBashToolDefinition(process.cwd()), 60, (data: any) =>
     pi.appendEntry("swarm-coordinator-shell-v1", data), observeLimit));
   pi.on("before_provider_request", (event: any) => {
     const payload = event.payload as any;

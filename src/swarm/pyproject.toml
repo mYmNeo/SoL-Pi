@@ -18,4 +18,4 @@ sol-pi-swarm = "sol_pi_swarm.cli:main"
 include = ["sol_pi_swarm*"]
 
 [tool.setuptools.package-data]
-sol_pi_swarm = ["prompts/*.md", "runtime/pi_extensions/*", "dashboard.html", "defaults/*.toml"]
+sol_pi_swarm = ["prompts/*.md", "runtime/omp_extensions/*", "dashboard.html", "defaults/*.toml"]

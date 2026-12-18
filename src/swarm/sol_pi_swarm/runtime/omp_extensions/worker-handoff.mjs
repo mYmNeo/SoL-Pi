@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-// Worker model handoff through the public Pi extension API (worker.model_handoff).
+// Worker model handoff through omp's public extension API (worker.model_handoff).
 // The supervisor writes an order file once its judge approves a handoff (or, with upgrade_to, once the
 // trajectory shows the worker is stuck); at the next turn end this extension switches the session's model
 // in place with pi.setModel, so the next model call continues the same native session (full history, same

@@ -112,7 +112,7 @@ def _role(data, role, models):
     thinking = section.get('thinking', 'high')
     if thinking not in THINKING:
         raise ValueError(f'{role}.thinking must be one of {", ".join(THINKING)}')
-    return {'runtime': section.get('runtime', 'pi'), 'model': model, 'thinking': thinking}
+    return {'runtime': section.get('runtime', 'omp'), 'model': model, 'thinking': thinking}
 
 
 def _model_handoff(section, worker, models):
@@ -182,10 +182,10 @@ def resolve(data, project, statement, run_id, label=None):
     reducer = data.get('reducer', {}).get('model', worker['model'])
     if reducer not in models:
         raise ValueError(f'reducer.model {reducer!r} is not defined under [models]')
-    if worker['runtime'] != 'pi':
-        raise ValueError('worker.runtime must be pi')
-    if coordinator['runtime'] not in ('pi', 'codex'):
-        raise ValueError('coordinator.runtime must be pi or codex')
+    if worker['runtime'] != 'omp':
+        raise ValueError('worker.runtime must be omp')
+    if coordinator['runtime'] not in ('omp', 'codex'):
+        raise ValueError('coordinator.runtime must be omp or codex')
     if coordinator['runtime'] == 'codex':
         if not features.get('codex_coordinator'):
             raise ValueError('coordinator.runtime = "codex" needs features.codex_coordinator = true (run install.sh again or edit your config)')
@@ -198,8 +198,8 @@ def resolve(data, project, statement, run_id, label=None):
         raise ValueError('team.mode must be swarm or single')
     if mode == 'single' and not features.get('single_mode'):
         raise ValueError('team.mode = "single" needs features.single_mode = true')
-    if mode == 'single' and coordinator['runtime'] != 'pi':
-        raise ValueError('Single mode runs the Pi runtime')
+    if mode == 'single' and coordinator['runtime'] != 'omp':
+        raise ValueError('Single mode runs the omp runtime')
     max_workers = 0 if mode == 'single' else team_section.get('max_workers', 20)
     max_concurrent = team_section.get('max_concurrent', max_workers)
     if mode == 'swarm' and (type(max_workers) is not int or not 1 <= max_workers <= 1000):
@@ -267,7 +267,7 @@ def resolve(data, project, statement, run_id, label=None):
         evaluation = {'command': str(section['command']), 'direction': direction,
                       'timeout': parse_duration(section.get('timeout', '10m')), 'parallel': parallel}
 
-    pi = data.get('runtime', {}).get('pi', {})
+    omp = data.get('runtime', {}).get('omp', {})
     codex = data.get('runtime', {}).get('codex', {})
     isolation = data.get('isolation', {})
     if isolation.get('mode', 'none') not in ('none', 'bubblewrap'):
@@ -299,8 +299,8 @@ def resolve(data, project, statement, run_id, label=None):
         'models': models,
         'providers': providers,
         'runtimes': {
-            'pi': {'executable': expand(pi.get('executable', 'pi')), 'sol_pi': bool(pi.get('sol_pi', True)),
-                   'sol_pi_path': expand(pi['sol_pi_path']) if pi.get('sol_pi_path') else None},
+            'omp': {'executable': expand(omp.get('executable', 'omp')), 'sol_pi': bool(omp.get('sol_pi', True)),
+                    'sol_pi_path': expand(omp['sol_pi_path']) if omp.get('sol_pi_path') else None},
             'codex': {'executable': expand(codex.get('executable', 'codex')),
                       'auto_compact_tokens': int(codex.get('auto_compact_tokens', 128000))},
         },

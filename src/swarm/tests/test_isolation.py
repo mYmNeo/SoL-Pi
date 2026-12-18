@@ -71,15 +71,15 @@ class WrapCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.sockets, True)
         self.gateway = {'url': 'http://127.0.0.1:4100/v1', 'socket': str(self.sockets / 'model-gateway.sock')}
         # An absolute agent command, so the test does not depend on what is installed on this machine.
-        self.pi = self.toolchain / 'bin' / 'pi'
-        self.pi.parent.mkdir()
-        self.pi.write_text('#!/bin/sh\n')
-        self.pi.chmod(0o755)
+        self.omp = self.toolchain / 'bin' / 'omp'
+        self.omp.parent.mkdir()
+        self.omp.write_text('#!/bin/sh\n')
+        self.omp.chmod(0o755)
 
     def run_dir(self, isolation_cfg=None, mode='bubblewrap'):
         cfg = {'isolation': {'mode': mode, 'readonly_paths': [str(self.reference)], 'runtime_paths': [str(self.toolchain)],
                              'environment': {'PATH': '/usr/bin:/bin', 'CARGO_HOME': '/cache/cargo'}, **(isolation_cfg or {})},
-               'runtime': {'pi': {'sol_pi_path': str(self.sol_pi)}}}
+               'runtime': {'omp': {'sol_pi_path': str(self.sol_pi)}}}
         root = helpers.make_run(self.base / mode, cfg, repo=False)
         for name in ('main', 'harness'):
             (root / name).mkdir(exist_ok=True)
@@ -91,7 +91,7 @@ class WrapCase(unittest.TestCase):
         env = {'PATH': '/x', 'ANTHROPIC_API_KEY': 'provider-key', 'SSH_AUTH_SOCK': '/tmp/agent', 'SWARM_ROOT': str(root),
                'SWARM_MODEL_TOKEN': 'gateway-token', 'SWARM_WORKER': 'w00', **(env or {})}
         with patch.object(isolation, 'available', return_value=True), patch.object(isolation.shutil, 'which', side_effect=which_bwrap_only):
-            args, clean = wrap([str(self.pi), '--print'], root, config, env, root / 'main', self.gateway)
+            args, clean = wrap([str(self.omp), '--print'], root, config, env, root / 'main', self.gateway)
         return root, args, clean
 
 
@@ -99,7 +99,7 @@ class ModeNone(WrapCase):
     def test_none_runs_the_command_unchanged(self):
         root, config = self.run_dir(mode='none')
         env = {'A': '1', 'ANTHROPIC_API_KEY': 'k'}
-        command = ['pi', '--print']
+        command = ['omp', '--print']
         self.assertEqual(wrap(command, root, config, env, root / 'main', {}), (command, env))
 
     def test_working_directory_must_be_inside_the_run(self):
@@ -147,13 +147,13 @@ class Bubblewrap(WrapCase):
         self.assertNotIn('provider-key', joined)
         # Without network sharing the actor reaches only the gateway, through the bridge.
         tail = args[args.index('--') + 1:]
-        self.assertEqual(tail[1:], [str(root / 'harness' / 'sol_pi_swarm' / 'isolation.py'), 'bridge', self.gateway['socket'], '4100', '--', str(self.pi), '--print'])
+        self.assertEqual(tail[1:], [str(root / 'harness' / 'sol_pi_swarm' / 'isolation.py'), 'bridge', self.gateway['socket'], '4100', '--', str(self.omp), '--print'])
 
     def test_shared_network_needs_no_bridge(self):
         _, args, env = self.wrapped({'share_network': True})
         self.assertIn('--share-net', args)
         self.assertNotIn('bridge', args)
-        self.assertEqual(args[-3:], ['--', str(self.pi), '--print'])
+        self.assertEqual(args[-3:], ['--', str(self.omp), '--print'])
         self.assertEqual(env['NO_PROXY'], 'localhost,127.0.0.1,::1')
         if Path('/etc/resolv.conf').exists():
             self.assertIn('/etc/resolv.conf', args)
@@ -162,7 +162,7 @@ class Bubblewrap(WrapCase):
         root, config = self.run_dir()
         (root / 'resources').mkdir()
         with patch.object(isolation, 'available', return_value=True), patch.object(isolation.shutil, 'which', side_effect=which_bwrap_only):
-            args, _ = wrap(['pi'], root, config, {}, root / 'main', self.gateway)
+            args, _ = wrap(['omp'], root, config, {}, root / 'main', self.gateway)
         self.assertIn(f'--ro-bind {root / "resources"} {root / "resources"}', ' '.join(args))
 
     def test_read_only_mounts_must_be_directories_unrelated_to_the_run(self):
@@ -171,23 +171,23 @@ class Bubblewrap(WrapCase):
             config['isolation']['readonly_paths'] = [str(bad(root))]
             with patch.object(isolation, 'available', return_value=True), patch.object(isolation.shutil, 'which', side_effect=which_bwrap_only):
                 with self.assertRaisesRegex(ValueError, 'unrelated to the run'):
-                    wrap(['pi'], root, config, {}, root / 'main', self.gateway)
+                    wrap(['omp'], root, config, {}, root / 'main', self.gateway)
 
     def test_gateway_socket_is_required(self):
         root, config = self.run_dir()
         for gateway in ({}, {'url': 'http://127.0.0.1:1/v1', 'socket': '/g.sock'}):
             with patch.object(isolation, 'available', return_value=True), patch.object(isolation.shutil, 'which', side_effect=which_bwrap_only):
                 with self.assertRaisesRegex(RuntimeError, 'socket is missing'):
-                    wrap(['pi'], root, config, {}, root / 'main', gateway)
+                    wrap(['omp'], root, config, {}, root / 'main', gateway)
 
     def test_tool_mounts_use_package_or_prefix_directories(self):
         root, config = self.run_dir()
         prefix = self.base / 'opt' / 'node'
         (prefix / 'bin').mkdir(parents=True)
-        package = self.base / 'lib' / 'node_modules' / 'pi'
+        package = self.base / 'lib' / 'node_modules' / 'omp'
         (package / 'dist').mkdir(parents=True)
         (package / 'package.json').write_text('{}')
-        found = {'node': prefix / 'bin' / 'node', 'pi': package / 'dist' / 'cli.js', 'git': Path('/usr/bin/git')}
+        found = {'bun': prefix / 'bin' / 'bun', 'omp': package / 'dist' / 'cli.js', 'git': Path('/usr/bin/git')}
         with patch.object(isolation.shutil, 'which', side_effect=lambda name: str(found[name]) if name in found else None):
             mounts = isolation.tool_mounts(config)
         self.assertIn(prefix, mounts)                     # bin/node -> the installation prefix
@@ -202,13 +202,13 @@ class BubblewrapCommandLookup(WrapCase):
     def test_unresolvable_command_name_is_left_to_the_sandbox_path(self):
         root, config = self.run_dir()
         with patch.object(isolation, 'available', return_value=True), patch.object(isolation.shutil, 'which', side_effect=which_bwrap_only):
-            args, _ = wrap(['pi', '--print'], root, config, {}, root / 'main', self.gateway)
-        self.assertEqual(args[-2:], ['pi', '--print'])
+            args, _ = wrap(['omp', '--print'], root, config, {}, root / 'main', self.gateway)
+        self.assertEqual(args[-2:], ['omp', '--print'])
 
     def test_configured_path_comes_before_the_harness_tools(self):
         root, config = self.run_dir({'environment': {'PATH': '/image/python/bin:/usr/local/bin'}})
         with patch.object(isolation, 'available', return_value=True), patch.object(isolation.shutil, 'which', side_effect=which_bwrap_only):
-            _, env = wrap([str(self.pi)], root, config, {'PATH': '/supervisor/bin'}, root / 'main', self.gateway)
+            _, env = wrap([str(self.omp)], root, config, {'PATH': '/supervisor/bin'}, root / 'main', self.gateway)
         self.assertEqual(env['PATH'].split(':')[:2], ['/image/python/bin', '/usr/local/bin'])
         self.assertIn('SWARM_MODEL_HANDOFF_FILE', ENV_NAMES)
         # The team-updates extension reads its inbox path from this; without it, pushes never reach a sandboxed worker.
@@ -219,20 +219,20 @@ class BubblewrapCommandLookup(WrapCase):
         cache.mkdir()
         root, config = self.run_dir({'writable_paths': [str(cache)]})
         with patch.object(isolation, 'available', return_value=True), patch.object(isolation.shutil, 'which', side_effect=which_bwrap_only):
-            args, _ = wrap([str(self.pi)], root, config, {}, root / 'main', self.gateway)
+            args, _ = wrap([str(self.omp)], root, config, {}, root / 'main', self.gateway)
         self.assertIn(f'--bind {cache} {cache}', ' '.join(args))
         self.assertNotIn(f'--ro-bind {cache} {cache}', ' '.join(args))
         for bad in (lambda root: root / 'main', lambda root: self.base, lambda root: self.reference, lambda root: self.base / 'missing'):
             root, config = self.run_dir({'writable_paths': [str(bad(root))]})
             with patch.object(isolation, 'available', return_value=True), patch.object(isolation.shutil, 'which', side_effect=which_bwrap_only):
                 with self.assertRaisesRegex(ValueError, 'Writable mount'):
-                    wrap([str(self.pi)], root, config, {}, root / 'main', self.gateway)
+                    wrap([str(self.omp)], root, config, {}, root / 'main', self.gateway)
 
     # Regression: a PATH set in [isolation.environment] is kept inside the sandbox.
     def test_configured_environment_path_is_kept(self):
         root, config = self.run_dir({'environment': {'PATH': '/opt/toolchain/bin'}})
         with patch.object(isolation, 'available', return_value=True), patch.object(isolation.shutil, 'which', side_effect=which_bwrap_only):
-            _, env = wrap([str(self.pi)], root, config, {'PATH': '/supervisor/bin'}, root / 'main', self.gateway)
+            _, env = wrap([str(self.omp)], root, config, {'PATH': '/supervisor/bin'}, root / 'main', self.gateway)
         self.assertIn('/opt/toolchain/bin', env['PATH'].split(':'))
 
 
@@ -279,7 +279,7 @@ class RealBoundary(unittest.TestCase):
             runtime.mkdir()
             python = '/usr/bin/python3' if Path('/usr/bin/python3').exists() else sys.executable
             root = helpers.make_run(base, {'isolation': {'mode': 'bubblewrap', 'runtime_paths': [str(runtime)], 'python': python},
-                                           'runtime': {'pi': {'sol_pi': False}}}, repo=False)
+                                           'runtime': {'omp': {'sol_pi': False}}}, repo=False)
             config = helpers.load_config(root)
             (root / 'main').mkdir()
             (root / 'harness/sol_pi_swarm').mkdir(parents=True)

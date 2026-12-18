@@ -4,10 +4,10 @@
  */
 
 // node --test tests/test_coordinator_shell.mjs
-// The coordinator's bounded shell, tested with a stand-in for Pi's bash tool (no Pi needed).
+// The coordinator's bounded shell, tested with a stand-in for omp's bash tool (no omp needed).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {coordinatorShell} from '../sol_pi_swarm/runtime/pi_extensions/coordinator-shell.mjs';
+import {coordinatorShell} from '../sol_pi_swarm/runtime/omp_extensions/coordinator-shell.mjs';
 
 function fakeBash() {
   const calls = [];

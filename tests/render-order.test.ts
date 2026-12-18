@@ -21,7 +21,7 @@
  */
 
 import type { ExtensionAPI, ExtensionTheme, ToolDefinition } from "@oh-my-pi/pi-coding-agent";
-import { bold, createTheme, inverse, italic, strikethrough, underline } from "@oh-my-pi/pi-tui/theme/theme";
+import { bold, createTheme, inverse, strikethrough, underline, withAttribute } from "@oh-my-pi/pi-tui/theme/theme";
 import { loadThemeJsonSync } from "@oh-my-pi/pi-tui/theme/loader";
 import { describe, expect, it } from "bun:test";
 import { createActionFusionExtension, type ActionFusionOptions } from "../src/sol-pi/extensions/action-fusion/index.ts";
@@ -39,6 +39,7 @@ import { FakePi, componentText } from "./helpers.ts";
  * resolve against the real instance so its private state stays reachable.
  */
 const STAMP = "<<theme>>";
+const italic = (text: string): string => withAttribute({ open: "\x1b[3m", close: "\x1b[23m" }, text);
 
 const realTheme = Object.assign(createTheme(loadThemeJsonSync("dark")), {
 	bold,

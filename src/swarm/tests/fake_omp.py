@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""A stand-in for the `pi` CLI used by the end-to-end tests. No real model is involved.
+"""A stand-in for the `omp` CLI used by the end-to-end tests. No real model is involved.
 
-It accepts Pi's command line, makes one request through the run's gateway (so admission and
-metering are exercised), writes Pi-shaped session and event records, and runs the controller
-commands a test script assigns to this actor and turn. Script: JSON file named by FAKE_PI_SCRIPT,
+It accepts omp's command line, makes one request through the run's gateway (so admission and
+metering are exercised), writes omp-shaped session and event records, and runs the controller
+commands a test script assigns to this actor and turn. Script: JSON file named by FAKE_OMP_SCRIPT,
 {"main": {"1": ["shell command", ...], "*": [...]}, "w00": {...}}; "{root}" is replaced by the
 run directory, "{swarm}" and "{coord}" by the two controllers.
 """
@@ -41,7 +41,7 @@ def call_gateway(provider, model):
 def main():
     args = sys.argv[1:]
     if args[:1] == ['--version']:
-        print('1.3.0')
+        print('19.8.0')
         return 0
     provider, model, thinking = option(args, '--provider'), option(args, '--model'), option(args, '--thinking')
     session = Path(option(args, '--session'))
@@ -50,7 +50,7 @@ def main():
     error = None
     try:
         call_gateway(provider, model)
-    except Exception as failure:  # the turn ends with a model error, as Pi would report it
+    except Exception as failure:  # the turn ends with a model error, as omp would report it
         error = f'{type(failure).__name__}: {failure}'
     new = not session.exists()
     with session.open('a') as out:
@@ -66,7 +66,7 @@ def main():
                                   'data': {'model': model, 'thinking': 'adaptive' if messages else None, 'effort': thinking, 'policy_sha256': digest}}) + '\n')
     transcript = []
     if actor != 'probe' and error is None:
-        script = json.loads(Path(os.environ['FAKE_PI_SCRIPT']).read_text()).get(actor, {})
+        script = json.loads(Path(os.environ['FAKE_OMP_SCRIPT']).read_text()).get(actor, {})
         counter = session.with_suffix('.turns')
         turn = int(counter.read_text()) + 1 if counter.exists() else 1
         counter.write_text(str(turn))

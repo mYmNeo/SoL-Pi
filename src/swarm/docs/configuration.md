@@ -18,7 +18,7 @@ Durations accept seconds or text such as `45s`, `30m`, `2h`, `1h30m`.
 | `check_timeout` | `10m` | Limit for one check |
 | `protected` | `[]` | Files and directories the agents may not change, e.g. `["tests/", "data/"]` (see below) |
 | `guidance` | generated | Advice to the coordinator on team size; replaces the default CPU-based text |
-| `skills` | `[]` | Directories with a `SKILL.md`, copied into the run and passed to every agent with `--skill` |
+| `skills` | `[]` | Directories with a `SKILL.md`, copied into the run and staged in the run and selected by name with omp's `--skills` filter |
 
 **Protected files.** The check and the scorer are files of your project too, so an agent could pass a
 check or win a score by editing the tests, the scorer or its data instead of the solution. Before a check
@@ -69,12 +69,12 @@ judge was unreachable): nothing is recorded for that candidate and the submitter
 
 ```toml
 [coordinator]
-runtime = "pi"        # or "codex" (needs features.codex_coordinator and a Responses model)
+runtime = "omp"       # or "codex" (needs features.codex_coordinator and a Responses model)
 model = "opus"
 thinking = "high"
 
 [worker]
-runtime = "pi"
+runtime = "omp"
 model = "sol"
 thinking = "xhigh"
 
@@ -104,8 +104,8 @@ downgrade = true               # false: no judge, tasks stay on their starting m
 Every task starts on `worker.model`. From the task's `min_calls`-th model call on, the supervisor asks the judge every
 `every_calls` calls whether the rest of the task is low enough in reasoning density for the cheaper model. The judge
 reads the task and the worker's recent trajectory; scored results of the task, if any, are shown as context but do not
-gate the judgment, so the mechanism behaves the same with or without a scorer. On approval the worker's Pi switches
-the model in place at its next turn end (`pi.setModel`, recorded as a `model_change` entry), so the
+gate the judgment, so the mechanism behaves the same with or without a scorer. On approval the worker's omp switches
+the model in place at its next turn end (through the extension API's model setter, recorded as a `model_change` entry), so the
 cheaper model continues the same session, with the full history, in the same work line. The switch is
 one-way within a task; the next task starts on `worker.model` again.
 
@@ -146,7 +146,7 @@ input = ["text", "image"]
 reasoning = true
 thinking_levels = { xhigh = "xhigh", max = "max", minimal = "low", off = "low" }   # false = unsupported
 thinking = "xhigh"                   # optional: level used when picked as a task model
-compat = {}                          # optional: passed to Pi as-is
+compat = {}                          # optional: passed to omp as-is
 price = { input = 2, output = 10, cache_read = 0.1, cache_write = 2.5 }            # USD per million tokens
 price_tiers = [{ input_tokens_above = 272000, input = 4, output = 15, cache_read = 0.2, cache_write = 5 }]
 ```
@@ -192,9 +192,9 @@ when only the base URLs differ from the defaults.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `runtime.pi.executable` | `pi` | Pi CLI |
-| `runtime.pi.sol_pi` | `true` | Load SoL-Pi into workers (`--no-sol-pi` for one run) |
-| `runtime.pi.sol_pi_path` | `~/.local/share/sol-pi-swarm/sol-pi` | SoL-Pi checkout |
+| `runtime.omp.executable` | `omp` | oh-my-pi 19.8.0 CLI |
+| `runtime.omp.sol_pi` | `true` | Load SoL-Pi v1 and Model Switch into workers (`--no-sol-pi` for one run) |
+| `runtime.omp.sol_pi_path` | `~/.local/share/sol-pi-swarm/sol-pi` | SoL-Pi checkout on the oh-my-pi branch |
 | `runtime.codex.executable` | `codex` | Codex CLI (Codex coordinator only) |
 | `runtime.codex.auto_compact_tokens` | `128000` | Codex context compaction threshold |
 | `isolation.mode` | `none` | `none` or `bubblewrap` (Linux) |

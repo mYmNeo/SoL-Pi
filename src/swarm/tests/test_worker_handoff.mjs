@@ -4,13 +4,13 @@
  */
 
 // node --test tests/test_worker_handoff.mjs
-// The worker's model-handoff extension, tested with a stand-in for Pi's extension API (no Pi needed).
+// The worker's model-handoff extension, tested with a stand-in for omp's extension API (no omp needed).
 import assert from 'node:assert/strict';
 import {mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {modelHandoff, readOrder} from '../sol_pi_swarm/runtime/pi_extensions/worker-handoff.mjs';
+import {modelHandoff, readOrder} from '../sol_pi_swarm/runtime/omp_extensions/worker-handoff.mjs';
 
 const ORDER = {generation: 'gen1', provider: 'openai-responses', model: 'gpt-6-luna', thinking: 'xhigh', decided_at: 't'};
 const SOL = {provider: 'openai-responses', id: 'gpt-6.1-sol'};

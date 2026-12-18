@@ -13,7 +13,7 @@
 </p>
 
 > [!NOTE]
-> SoL-Pi Swarm is the Agent Swarm of [SoL-Pi v2](https://nvlabs.github.io/SoL-Pi/v2/), called Ultra mode in the blog post. Its workers run in [Pi](https://github.com/earendil-works/pi) with the [SoL-Pi](../../README.md) extension of this repository. It is not an official distribution of Pi.
+> SoL-Pi Swarm is the Agent Swarm of [SoL-Pi v2](https://nvlabs.github.io/SoL-Pi/v2/), called Ultra mode in the blog post. Its workers run in [oh-my-pi](https://github.com/can1357/oh-my-pi) (`omp`) with the [SoL-Pi](../../README.md) extensions of this repository. It is not an official distribution of oh-my-pi. Upstream Pi is not supported.
 
 ## 💡 TL;DR
 
@@ -36,7 +36,7 @@ You point it at a project directory and describe the task. The result comes back
 | Codex CLI, `ultra` | GPT-6.1 Sol | 72.00 | $28.67 |
 | Claude Code, `ultracode` | Claude Opus 5.5 (xhigh) | 67.18 | $81.67 |
 
-All 51 EdgeBench tasks, one run per task. Codex and the swarm ran at the same time on the same cluster; their score difference, +1.03, is within run-to-run noise (p = 0.88), and the swarm cost less on 39 of the 51 tasks. Claude Code ran the same tasks later on the same cluster; the swarm cost less on 50 of the 51. Costs apply the official API list prices of Anthropic and OpenAI to the token counts recorded for each request; they are not invoices.
+All 51 EdgeBench tasks, one run per task. These published results were measured with upstream Pi 1.3.0; they have not been re-measured on omp 19.8.0. Codex and the swarm ran at the same time on the same cluster; their score difference, +1.03, is within run-to-run noise (p = 0.88), and the swarm cost less on 39 of the 51 tasks. Claude Code ran the same tasks later on the same cluster; the swarm cost less on 50 of the 51. Costs apply the official API list prices of Anthropic and OpenAI to the token counts recorded for each request; they are not invoices.
 
 The swarm also works when no frontier model writes the code. With Claude Opus 5.5 coordinating and every worker on DeepSeek V4.1 Flash, it cut the live-caption lag of a macOS dictation app 4–5 times and its clean-up time 5.5–7.9 times without changing the output; the app, Voxt Fast, and its source are in [examples/voxt-fast](../../examples/voxt-fast/). Setup, ablations and both case studies are in the [blog post](https://nvlabs.github.io/SoL-Pi/v2/#agent-swarm-against-codex-at-ultra).
 
@@ -50,8 +50,8 @@ The coordinator keeps the decisions about the search in one place and reads comp
 
 | Part | What it does |
 |---|---|
-| **Coordinator** | Plans the work, creates, groups and releases workers (up to 20), writes each brief, reviews reports, merges work lines, and can edit code itself. Runs Claude Opus 5.5 in Pi by default. |
-| **Workers** | Each runs one sub-task at a time in Pi with SoL-Pi, on its own branch or on a line it shares with others. A turn ends when the worker reports or reaches the task's time allowance. |
+| **Coordinator** | Plans the work, creates, groups and releases workers (up to 20), writes each brief, reviews reports, merges work lines, and can edit code itself. Runs Claude Opus 5.5 in omp by default. |
+| **Workers** | Each runs one sub-task at a time in omp with SoL-Pi, on its own branch or on a line it shares with others. A turn ends when the worker reports or reaches the task's time allowance. |
 | **Sharing** | A note reaches a named worker, or else the sender's group (the whole team when the sender is in no group). New findings, reports and notes are pushed to a working worker every 30 seconds. Every report enters a shared evidence store that any worker can search and cite. |
 | **Model handoff** | From a sub-task's 10th model call on, a judge reads the worker's trajectory every 10 calls. Once it finds the rest routine, the worker switches in place from GPT-6.1 Sol to GPT-6 Luna and stays there; hard decisions go to the coordinator. |
 | **Versions** | Only the supervisor records versions, and the final audit checks the recorded history. Without a scorer, the coordinator records a version with `accept`, gated by your check command; with a scorer, it promotes a candidate that beats the current best. |
@@ -75,13 +75,13 @@ Read the [SoL-Pi v2 blog post](https://nvlabs.github.io/SoL-Pi/v2/#agent-swarm) 
 ### Requirements
 
 - macOS or Linux
-- Python 3.11 or newer, Node.js 22.19 or newer, and git
+- Python 3.11 or newer, Bun 1.4.4 or newer, Node.js 22.19 or newer for repository scripts, and git
 - An OpenAI API key and an Anthropic API key. One endpoint that serves both APIs under one key also works; see [Using a gateway that serves both APIs](docs/configuration.md#using-a-gateway-that-serves-both-apis).
 
 ### Install
 
 ```bash
-git clone https://github.com/NVlabs/SoL-Pi.git
+git clone --branch oh-my-pi https://github.com/NVlabs/SoL-Pi.git
 cd SoL-Pi/src/swarm
 ./install.sh            # asks a few questions; ./install.sh --help lists the flags
 ```
@@ -89,7 +89,7 @@ cd SoL-Pi/src/swarm
 The installer:
 
 1. puts the `sol-pi-swarm` command in `~/.local/bin` (and tells you if that directory is not on your `PATH`); it runs the code from this checkout, so keep the checkout in place;
-2. installs Pi 1.3.0 under `~/.local/share/sol-pi-swarm`; the workers load SoL-Pi from this checkout;
+2. installs oh-my-pi 19.8.0 with Bun; the workers load SoL-Pi v1 and Model Switch from this checkout;
 3. stores each API key only in its key file, mode 600 (by default `~/.config/sol-pi-swarm/openai.key` and `anthropic.key`);
 4. writes `~/.config/sol-pi-swarm/config.toml`;
 5. runs `sol-pi-swarm doctor`, which makes one short call to every model a run will use, the handoff judge included (with a key file still empty, it checks only the tools).
@@ -144,7 +144,7 @@ Built-in defaults live in [sol_pi_swarm/defaults/config.toml](sol_pi_swarm/defau
 
 - **Models and providers.** Each model names its provider, model ID, API (`openai-responses` or `anthropic-messages`), context window, output limit, thinking levels and prices. Each provider has a base URL, a key file and an auth style.
 - **Model handoff** is on by default. `worker.model_handoff.enabled = false` keeps every sub-task on the worker model; the judge can be any configured model on either API.
-- **SoL-Pi** is on by default. `--no-sol-pi` runs the workers on plain Pi.
+- **SoL-Pi** is on by default. `--no-sol-pi` runs the workers on plain omp.
 - **Optional features**: a Codex CLI coordinator, per-task model choice by the coordinator, and a single-agent mode.
 
 [docs/configuration.md](docs/configuration.md) lists every key.
@@ -194,11 +194,11 @@ python3 -m unittest discover -s tests          # about 370 tests, about 3 minute
 node --test tests/*.mjs
 ```
 
-No test calls a real model. `tests/fake_pi.py` stands in for Pi, and local HTTP servers stand in for the providers, including servers that check requests the way the OpenAI and Anthropic APIs do. Tests of the real bubblewrap sandbox run only on Linux with `bwrap`.
+No test calls a real model. `tests/fake_omp.py` stands in for omp, and local HTTP servers stand in for the providers, including servers that check requests the way the OpenAI and Anthropic APIs do. Tests of the real bubblewrap sandbox run only on Linux with `bwrap`.
 
 ## Limitations
 
-- Tested with Pi 1.3.0; other Pi versions are untested.
+- Tested with oh-my-pi 19.8.0; other omp versions are unsupported. The published swarm measurements used upstream Pi 1.3.0 and have not been re-measured on omp.
 - Git submodules inside the project are not handled.
 - Git-ignored files (dependencies, data) are copied into every work line, and large files are hard-linked. Very large ignored trees slow down each new line; `--no-ignored` skips them.
 - `bubblewrap` mode needs `bwrap` and unprivileged user namespaces on the machine that runs the agents; on a cluster, that is the compute node.

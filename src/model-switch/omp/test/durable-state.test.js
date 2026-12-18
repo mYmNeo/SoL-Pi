@@ -94,7 +94,7 @@ test('the three note attempts belong to the durable handoff after compaction', a
   }
 });
 
-test('Pi model_change ids are entry ids, including setModel reasserting the cheap model', async () => {
+test('omp model_change ids are entry ids, including setModel reasserting the cheap model', async () => {
   for (const main of [SOL, OPUS]) {
     const h = harness(main); await startStint(h);
     await h.pi.setModel(h.ctx.model);
@@ -106,16 +106,16 @@ test('Pi model_change ids are entry ids, including setModel reasserting the chea
   }
 });
 
-test('GPT → Claude → GPT preserves Pi’s effective bash options and command prefix', async () => {
+test('GPT → Claude → GPT preserves omp’s effective bash command prefix', async () => {
   const h = harness();
   const made = [];
   const factory = (cwd, options = {}) => {
     made.push({ cwd, options });
-    return { name: 'bash', description: 'Configured Pi bash.', parameters: {}, execute: async (id, params) => ({ content: [{ type: 'text', text: `${options.shellPath}: ${options.commandPrefix}; ${params.command}` }] }) };
+    return { name: 'bash', description: 'Configured omp bash.', parameters: {}, execute: async (id, params) => ({ content: [{ type: 'text', text: `${options.commandPrefix}; ${params.command}` }] }) };
   };
-  const original = factory(h.ctx.cwd, { shellPath: '/bin/bash', commandPrefix: h.pi.getSettings().shellCommandPrefix });
+  const original = factory(h.ctx.cwd, { commandPrefix: 'export CONFIGURED_SHELL_PREFIX=present' });
   h.tools.set('bash', original);
-  installWith(h.pi, factory);
+  installWith(h.pi, factory, { shellSettings: () => ({ shellCommandPrefix: 'export CONFIGURED_SHELL_PREFIX=present' }) });
   await h.handlers.get('session_start')({}, h.ctx);
   await h.handlers.get('before_agent_start')({}, h.ctx);
   assert.equal(h.tools.get('bash'), original, 'GPT startup uses the original host tool');
@@ -123,20 +123,19 @@ test('GPT → Claude → GPT preserves Pi’s effective bash options and command
     await h.pi.setModel(model);
     const bash = h.tools.get('bash');
     const out = await bash.execute('check', { command: 'check' }, undefined, undefined, h.ctx);
-    assert.match(textOf(out), /\/bin\/bash: export CONFIGURED_SHELL_PREFIX=present; check/);
+    assert.match(textOf(out), /export CONFIGURED_SHELL_PREFIX=present; check/);
     assert.equal(bash.description.includes('still running'), model === OPUS);
   }
-  assert.ok(made.every(x => x.cwd === h.ctx.cwd && x.options.shellPath === '/bin/bash'));
+  assert.ok(made.every(x => x.cwd === h.ctx.cwd));
   const { default: install } = await import('../extension.js');
-  const normalized = harness(OPUS);
-  normalized.pi.getSettings = () => ({ shellPath: 'file:///bin/bash', shellCommandPrefix: 'configured prefix' });
-  await install(normalized.pi, async () => ({
+  const scoped = harness(OPUS);
+  await install(scoped.pi, async () => ({
     createBashToolDefinition: factory,
-    SettingsManager: { inMemory: settings => { assert.equal(settings.shellPath, 'file:///bin/bash'); return { getShellPath: () => '/bin/bash' }; } },
+    SettingsManager: { create: cwd => { assert.equal(cwd, scoped.ctx.cwd); return { getShellCommandPrefix: () => 'scoped prefix' }; } },
   }));
-  await normalized.handlers.get('session_start')({}, normalized.ctx);
-  await normalized.handlers.get('before_agent_start')({}, normalized.ctx);
-  assert.deepEqual(made.at(-1).options, { shellPath: '/bin/bash', commandPrefix: 'configured prefix' });
+  await scoped.handlers.get('session_start')({}, scoped.ctx);
+  await scoped.handlers.get('before_agent_start')({}, scoped.ctx);
+  assert.deepEqual(made.at(-1).options, { commandPrefix: 'scoped prefix' });
 });
 
 test('stale judge usage survives but its model and epoch cannot restore another selection’s cadence', async () => {
@@ -185,7 +184,7 @@ test('unresolved explicit role overrides are logged, noticed only in TUI, and be
   }
 });
 
-test('one-hour cache writes use Pi pricing, including a $0.70 saving for 100,000 one-hour write tokens', async () => {
+test('one-hour cache writes use the measured gateway pricing, including a $0.70 saving for 100,000 one-hour write tokens', async () => {
   const h = harness(OPUS); await startStint(h); await finishStint(h);
   const cheap = h.entries.find(e => e.message?.model === HAIKU.id);
   for (const [long, expected] of [[100000, .70], [50000, .55], [0, .40]]) {

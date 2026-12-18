@@ -106,7 +106,7 @@ test('restart after a refused return at 10 waits until call 20 on both APIs', as
   }
 });
 test('a remote bash stays remote on both APIs and logs one skipped wrapper', async () => {
-  const h = harness(); const remote = { name: 'bash', sourceInfo: { path: '/extensions/ssh.js', source: 'local' } };
+  const h = harness(); const remote = { name: 'bash', sourceInfo: { path: '/extensions/ssh.js', source: 'extension' } };
   h.pi.getAllTools = () => [remote]; h.pi.registerTool = () => assert.fail('replaced remote bash');
   installWith(h.pi, () => ({ name: 'bash', description: 'local', parameters: {} }));
   await h.handlers.get('session_start')({}, h.ctx);

@@ -11,8 +11,8 @@ sol-pi-swarm run
 ├── scoring relay (thread)          Unix socket; only when the task has a scorer
 ├── version service (thread)        performs the coordinator's accept / promote requests
 ├── dashboard (thread)              127.0.0.1:8890, read-only
-├── coordinator loop (thread) ──▶  pi … --print   (one process per turn, same session)
-└── worker loops (one thread each) ──▶ pi … --print   (one process per task)
+├── coordinator loop (thread) ──▶  omp … --print   (one process per turn, same session)
+└── worker loops (one thread each) ──▶ omp … --print   (one process per task)
 ```
 
 Agents talk to the harness only through two controllers in the run directory:
@@ -62,7 +62,7 @@ rest of the team current while a task is still running:
 - **Pushed updates** (`team.push_updates = true`, the default). Every 30 s the supervisor collects
   what a working worker has not seen since its task started: notes addressed to it, a new team
   best, teammates' findings and scored candidates, their reports and a new coordinator summary
-  (`sol_pi_swarm/inbox.py`). The worker's Pi extension (`worker-inbox.mjs`) appends them to the
+  (`sol_pi_swarm/inbox.py`). The worker's omp extension (`worker-inbox.mjs`) appends them to the
   result of the worker's next finished tool call, so they reach its next model call and stay in the
   session (a steering message, tried first, was recorded but never sent in print mode). Items are
   bounded previews; `evidence`, `findings`, `source` and `summary` return the full records.
@@ -119,11 +119,11 @@ chain from the start lost to one agent that kept going.
 
 `sol_pi_swarm/runtime/` hides the agent CLI behind a small interface: build a command line, write
 the runtime's configuration, read its JSON event stream (model success or failure, tool calls,
-compactions). `pi.py` drives Pi through its public CLI and settings files and adds two small
+compactions). `omp.py` drives oh-my-pi through its public CLI and settings files and adds two small
 extensions for the coordinator: `coordinator-audit.ts` records the model, effort and policy of
 every request, and `coordinator-shell.mjs` bounds the coordinator's shell (60 s per command, 660 s
 for a single `observe`, no `sleep`, no filtered controller output, and no `observe` chained with other
 commands: chained, it would be cut at 60 s and the coordinator would poll every minute instead of waiting). With `worker.model_handoff` enabled, workers
 also load `worker-handoff.mjs`, which switches a running worker session to the cheaper model when the supervisor
 orders it (see [configuration](configuration.md#model-handoff-within-a-task)). `codex.py` drives the Codex CLI
-for the optional Codex coordinator. Pi itself is never modified.
+for the optional Codex coordinator. Workers also load Model Switch from `src/model-switch/omp/omp-entry.ts` when SoL-Pi is enabled. oh-my-pi itself is never modified.

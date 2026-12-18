@@ -53,12 +53,12 @@ price = { input = 0.1, output = 0.5, cache_read = 0.01, cache_write = 0.125 }
 price_tiers = [{ input_tokens_above = 272000, input = 0.2, output = 0.75, cache_read = 0.02, cache_write = 0.25 }]
 
 [coordinator]
-runtime = "pi"                      # "pi", or "codex" when the codex_coordinator feature is enabled
+runtime = "omp"                     # "omp", or "codex" when the codex_coordinator feature is enabled
 model = "opus"
 thinking = "high"
 
 [worker]
-runtime = "pi"
+runtime = "omp"
 model = "sol"
 thinking = "xhigh"
 
@@ -81,9 +81,9 @@ shared_line_limit = 4               # actors (coordinator included) that may sha
 knowledge_scope = "team"            # findings and notes reach the whole team; "group" keeps them inside a worker's group
 push_updates = true                 # teammates' notes, findings, reports and the summary reach a working worker between steps
 
-[runtime.pi]
-executable = "pi"
-sol_pi = true                       # load SoL-Pi into workers; false runs plain Pi
+[runtime.omp]
+executable = "omp"
+sol_pi = true                       # load SoL-Pi into workers; false runs plain omp
 sol_pi_path = "~/.local/share/sol-pi-swarm/sol-pi"
 
 [runtime.codex]

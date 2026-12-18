@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: MIT
-# Install SoL-Pi Swarm for the current user: the Python package, Pi, SoL-Pi (default) and a user config.
+# Install SoL-Pi Swarm for the current user: the Python package, omp, SoL-Pi (default) and a user config.
 # Interactive by default; every question also has a flag (see --help), and --yes accepts the defaults.
 set -euo pipefail
 
@@ -9,10 +9,10 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="${SOL_PI_SWARM_HOME:-$HOME/.local/share/sol-pi-swarm}"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sol-pi-swarm"
 BIN_DIR="$HOME/.local/bin"
-PI_VERSION="1.3.0"
+OMP_VERSION="19.8.0"
 SOL_PI="ask"
 SOL_PI_REPO="https://github.com/NVlabs/SoL-Pi.git"
-SOL_PI_REF="main"
+SOL_PI_REF="oh-my-pi"
 SOL_PI_PATH=""
 SOL_PI_CLONE=0
 NO_SOL_PI=0
@@ -36,8 +36,8 @@ Usage: ./install.sh [options]
 
   --yes                      accept every default without asking
   --prefix DIR               install location (default $PREFIX)
-  --pi-version V             Pi release to install (default $PI_VERSION, the tested one)
-  --no-sol-pi                do not install SoL-Pi; workers run plain Pi
+  --omp-version V            omp release to install (default $OMP_VERSION, the tested one)
+  --no-sol-pi                do not install SoL-Pi; workers run plain omp
   --sol-pi-path DIR          SoL-Pi checkout the workers load (default: ${HOST_SOL_PI:-a clone, see below})
   --sol-pi-repo URL          clone SoL-Pi from this repository instead (default $SOL_PI_REPO)
   --sol-pi-ref REF           branch, tag or commit of that clone (default $SOL_PI_REF)
@@ -55,13 +55,13 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --prefix|--pi-version|--sol-pi-repo|--sol-pi-ref|--sol-pi-path|--isolation|--openai-key-file|--anthropic-key-file|--openai-base-url|--anthropic-base-url|--anthropic-auth)
+    --prefix|--omp-version|--sol-pi-repo|--sol-pi-ref|--sol-pi-path|--isolation|--openai-key-file|--anthropic-key-file|--openai-base-url|--anthropic-base-url|--anthropic-auth)
       [ $# -ge 2 ] || { echo "install.sh: $1 needs a value" >&2; usage >&2; exit 2; } ;;
   esac
   case "$1" in
     --yes) YES=1 ;;
     --prefix) PREFIX="$2"; shift ;;
-    --pi-version) PI_VERSION="$2"; shift ;;
+    --omp-version) OMP_VERSION="$2"; shift ;;
     --no-sol-pi) NO_SOL_PI=1 ;;
     --sol-pi-repo) SOL_PI_REPO="$2"; SOL_PI_CLONE=1; SOL_PI="yes"; shift ;;
     --sol-pi-ref) SOL_PI_REF="$2"; SOL_PI_CLONE=1; SOL_PI="yes"; shift ;;
@@ -112,12 +112,13 @@ say "Checking tools"
 command -v python3 >/dev/null || fail "python3 is required (3.11 or newer)"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || fail "Python 3.11 or newer is required; found $(python3 --version)"
 command -v git >/dev/null || fail "git is required"
-command -v node >/dev/null || fail "Node.js 22.19 or newer is required"
-# Pi 1.3.0 declares node >= 22.19.0.
+command -v bun >/dev/null || fail "Bun 1.4.4 or newer is required"
+bun -e 'const [a, b, c] = Bun.version.split(".").map(Number); process.exit(a > 1 || (a === 1 && (b > 4 || (b === 4 && c >= 4))) ? 0 : 1)' \
+  || fail "Bun 1.4.4 or newer is required; found $(bun --version)"
+command -v node >/dev/null || fail "Node.js 22.19 or newer is required for repository scripts"
 node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 19) ? 0 : 1)' \
   || fail "Node.js 22.19 or newer is required; found $(node --version)"
-command -v npm >/dev/null || fail "npm is required"
-echo "python $(python3 --version | cut -d' ' -f2), node $(node --version), $(git --version)"
+echo "python $(python3 --version | cut -d' ' -f2), bun $(bun --version), $(git --version)"
 
 say "Choosing options"
 ask SOL_PI "Install SoL-Pi for the workers (recommended)?" yes
@@ -161,12 +162,11 @@ EOF
 chmod 755 "$BIN_DIR/sol-pi-swarm"
 echo "sol-pi-swarm -> $BIN_DIR/sol-pi-swarm (Python $PYTHON, code from $REPO)"
 
-say "Installing Pi $PI_VERSION into $PREFIX/runtime"
-mkdir -p "$PREFIX/runtime"
-npm install --silent --prefix "$PREFIX/runtime" --ignore-scripts --no-audit --no-fund "@earendil-works/pi-coding-agent@$PI_VERSION"
-PI_BIN="$PREFIX/runtime/node_modules/.bin/pi"
-"$PI_BIN" --version >/dev/null || fail "Pi did not start"
-echo "pi $("$PI_BIN" --version)"
+say "Installing oh-my-pi $OMP_VERSION"
+bun install --global "@oh-my-pi/pi-coding-agent@$OMP_VERSION"
+OMP_BIN="$(command -v omp)" || fail "omp did not start"
+[ "$("$OMP_BIN" --version)" = "$OMP_VERSION" ] || fail "omp --version must report $OMP_VERSION"
+echo "omp $("$OMP_BIN" --version)"
 
 if [ "$SOL_PI" = yes ]; then
   if [ -z "$SOL_PI_PATH" ]; then
@@ -181,9 +181,10 @@ if [ "$SOL_PI" = yes ]; then
     git -C "$SOL_PI_PATH" checkout --quiet "$SOL_PI_REF"
     if git -C "$SOL_PI_PATH" symbolic-ref -q HEAD >/dev/null; then git -C "$SOL_PI_PATH" pull --quiet --ff-only; fi
   fi
-  node -e 'process.exit(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).name === "sol-pi" ? 0 : 1)' \
-    "$SOL_PI_PATH/package.json" 2>/dev/null || fail "$SOL_PI_PATH is not a SoL-Pi checkout (its package.json must name sol-pi)"
+  node -e 'const p = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.exit(p.name === "sol-pi" && p.devDependencies?.["@oh-my-pi/pi-coding-agent"] === process.argv[2] ? 0 : 1)' \
+    "$SOL_PI_PATH/package.json" "$OMP_VERSION" 2>/dev/null || fail "$SOL_PI_PATH is not a SoL-Pi checkout for omp $OMP_VERSION (use the oh-my-pi branch)"
   SOL_PI_PATH="$(cd "$SOL_PI_PATH" && pwd)"
+  bun install --cwd "$SOL_PI_PATH" --frozen-lockfile
   echo "SoL-Pi $(git -C "$SOL_PI_PATH" rev-parse --short HEAD 2>/dev/null || echo '(not a git checkout)') at $SOL_PI_PATH"
 fi
 
@@ -238,8 +239,8 @@ $OPENAI_EXTRA
 [providers.anthropic]
 key_file = "$ANTHROPIC_KEY_FILE"
 $ANTHROPIC_EXTRA
-[runtime.pi]
-executable = "$PI_BIN"
+[runtime.omp]
+executable = "$OMP_BIN"
 sol_pi = $([ "$SOL_PI" = yes ] && echo true || echo false)
 sol_pi_path = "${SOL_PI_PATH:-$PREFIX/sol-pi}"
 

@@ -18,11 +18,11 @@ from .gateway import Gateway
 from .model_handoff import call_judge, parse_decision
 from .runtime import TOKEN_ENV, records
 from .runtime.codex import Codex
-from .runtime.pi import Pi
+from .runtime.omp import Omp
 from .util import is_secret_name, write_json
 
 MARKER = 'SWARM_READY'
-NODE_MINIMUM = (22, 19)   # Pi 1.3.0 declares node >= 22.19.0
+NODE_MINIMUM = (22, 19)   # Repository scripts require Node >= 22.19.
 
 
 def _version(command):
@@ -57,13 +57,17 @@ def tool_checks(config):
     found = re.match(r'v?(\d+)\.(\d+)', node or '')
     have = (int(found.group(1)), int(found.group(2))) if found else (0, 0)
     checks.append(('node >= %d.%d' % NODE_MINIMUM, have >= NODE_MINIMUM, node or 'not found'))
-    pi = config['runtimes']['pi']
-    version = _version([pi['executable'], '--version'])
-    checks.append(('pi', version is not None, f"{pi['executable']} {version or 'not runnable'} (tested with 1.3.0)"))
-    if pi['sol_pi']:
-        path = Path(pi['sol_pi_path'] or '')
+    bun = _version(['bun', '--version'])
+    found = re.match(r'(\d+)\.(\d+)\.(\d+)', bun or '')
+    have_bun = tuple(map(int, found.groups())) if found else (0, 0, 0)
+    checks.append(('bun >= 1.4.4', have_bun >= (1, 4, 4), bun or 'not found'))
+    omp = config['runtimes']['omp']
+    version = _version([omp['executable'], '--version'])
+    checks.append(('omp', version == '19.8.0', f"{omp['executable']} {version or 'not runnable'} (tested with 19.8.0)"))
+    if omp['sol_pi']:
+        path = Path(omp['sol_pi_path'] or '')
         checks.append(('SoL-Pi', path.is_dir() and (path / 'package.json').is_file(),
-                       str(path) if path.is_dir() else f'{path} not found; install it or set runtime.pi.sol_pi = false'))
+                       str(path) if path.is_dir() else f'{path} not found; install it or set runtime.omp.sol_pi = false'))
     if config['coordinator']['runtime'] == 'codex':
         codex = _version([config['runtimes']['codex']['executable'], '--version'])
         checks.append(('codex', codex is not None, codex or 'not found'))
@@ -83,25 +87,25 @@ def tool_checks(config):
 def probe_targets(config):
     """(label, runtime name, model key, thinking) for every model the run will call."""
     targets = [('coordinator', config['coordinator']['runtime'], config['coordinator']['model'], config['coordinator']['thinking']),
-               ('worker', 'pi', config['worker']['model'], config['worker']['thinking'])]
+               ('worker', 'omp', config['worker']['model'], config['worker']['thinking'])]
     if config['reducer']['model'] != config['worker']['model']:
-        targets.append(('reducer', 'pi', config['reducer']['model'], 'low'))
+        targets.append(('reducer', 'omp', config['reducer']['model'], 'low'))
     for key in config['team']['task_models']:
         if key not in (config['worker']['model'], config['reducer']['model']):
-            targets.append((f'task model {key}', 'pi', key, config['models'][key].get('thinking') or config['worker']['thinking']))
+            targets.append((f'task model {key}', 'omp', key, config['models'][key].get('thinking') or config['worker']['thinking']))
     handoff = config['worker'].get('model_handoff')
     if handoff:
-        probed = {(t[1], t[2]) for t in targets}   # a model the coordinator reaches through Codex still needs a Pi probe
+        probed = {(t[1], t[2]) for t in targets}   # a model the coordinator reaches through Codex still needs an omp probe
         for label, key, thinking in (('handoff model', handoff['to'] if handoff['downgrade'] else None, handoff['thinking']),
                                      ('handoff upgrade model', handoff.get('upgrade_to'), handoff['upgrade_thinking'])):
-            if key and ('pi', key) not in probed:
-                targets.append((label, 'pi', key, thinking))
-                probed.add(('pi', key))
+            if key and ('omp', key) not in probed:
+                targets.append((label, 'omp', key, thinking))
+                probed.add(('omp', key))
     return targets
 
 
 def probe_judge(gateway, config, timeout=180):
-    """One handoff-judge call in the judge's own API (the supervisor sends it without Pi)."""
+    """One handoff-judge call in the judge's own API (the supervisor sends it without omp)."""
     handoff = config['worker']['model_handoff']
     model = config['models'][handoff['judge']]
     token = gateway.ledger.identity('probe', 'probe')   # the run is not active yet; probes may call every model
@@ -124,24 +128,24 @@ def probe_models(root, config, timeout=180):
     (root / 'control').mkdir(parents=True, exist_ok=True)
     folder = root / 'preflight'
     folder.mkdir(exist_ok=True)
-    pi = Pi(config)
-    if not (root / 'pi-agent' / 'settings.json').exists():
-        pi.prepare_agent_dir(root)
+    omp = Omp(config)
+    if not (root / 'omp-agent' / 'settings.json').exists():
+        omp.prepare_agent_dir(root)
     gateway = Gateway(root, config)
     gateway.start()
     write_json(root / 'control' / 'gateway.json', {'url': gateway.url, 'socket': str(gateway.socket_path)})
-    pi.bind_gateway(root, gateway.url)
+    omp.bind_gateway(root, gateway.url)
     results = []
     try:
         token = gateway.ledger.identity('probe', 'probe')
         env = {k: v for k, v in os.environ.items() if not is_secret_name(k)}
-        env.update(PI_CODING_AGENT_DIR=str(root / 'pi-agent'), PI_TELEMETRY='0', SWARM_ROOT=str(root), **{TOKEN_ENV: token})
+        env.update(PI_CODING_AGENT_DIR=str(root / 'omp-agent'), PI_TELEMETRY='0', SWARM_ROOT=str(root), **{TOKEN_ENV: token})
         env['NO_PROXY'] = env['no_proxy'] = 'localhost,127.0.0.1,::1'
         prompt = f'Connectivity check only. Do not use tools. Reply exactly {MARKER}.'
         for label, runtime, key, thinking in probe_targets(config):
             # One retry: a single slow or dropped provider response should not block a run.
             for attempt in (1, 2):
-                result = probe_one(root, config, folder, pi, env, prompt, label, runtime, key, thinking, timeout)
+                result = probe_one(root, config, folder, omp, env, prompt, label, runtime, key, thinking, timeout)
                 if result['passed']:
                     break
             result['attempts'] = attempt
@@ -169,7 +173,7 @@ def answered_ready(answer):
     return answer.strip().rstrip('.') == MARKER
 
 
-def probe_one(root, config, folder, pi, env, prompt, label, runtime, key, thinking, timeout):
+def probe_one(root, config, folder, omp, env, prompt, label, runtime, key, thinking, timeout):
     model_id = config['models'][key]['id']
     session = folder / f"probe-{label.replace(' ', '-')}.jsonl"
     log = session.with_suffix('.out')
@@ -181,9 +185,9 @@ def probe_one(root, config, folder, pi, env, prompt, label, runtime, key, thinki
         args, stdin = codex.coordinator_command(root, None, prompt)
         run_env = codex.environment(root, env)
     else:
-        args, stdin, run_env = pi.probe_command(root, session, key, thinking, prompt), None, env
+        args, stdin, run_env = omp.probe_command(root, session, key, thinking, prompt), None, env
     try:
-        # Pi reads a non-terminal stdin to its end before it starts; give it an empty one, as the supervisor does,
+        # omp reads a non-terminal stdin to its end before it starts; give it an empty one, as the supervisor does,
         # so that a probe started from a pipe that stays open (CI, ssh) does not wait for its timeout.
         feed = {'input': stdin} if stdin is not None else {'stdin': subprocess.DEVNULL}
         done = subprocess.run(args, cwd=folder, env=run_env, capture_output=True, text=True, timeout=timeout, **feed)
@@ -199,7 +203,7 @@ def probe_one(root, config, folder, pi, env, prompt, label, runtime, key, thinki
         answer, model = (texts[-1] if texts else ''), model_id
         error = next((str(r.get('message') or r.get('error')) for r in rows if r.get('type') in ('error', 'turn.failed')), None)
     else:
-        last, answer = Pi.final_answer(log)
+        last, answer = Omp.final_answer(log)
         model, error = last.get('model'), last.get('errorMessage')
     if returncode is None:
         error = f'no answer within {timeout} s'
@@ -212,7 +216,7 @@ def standalone(config, models=True):
     """`sol-pi-swarm doctor` without a run: tool checks, then model probes in a throwaway directory."""
     tools = tool_checks(config)
     results = []
-    if models and all(ok for name, ok, _ in tools if name.startswith('key') or name == 'pi'):
+    if models and all(ok for name, ok, _ in tools if name.startswith('key') or name == 'omp'):
         with tempfile.TemporaryDirectory(prefix='sol-pi-swarm-doctor-') as root:
             results = probe_models(root, config)
     return tools, results

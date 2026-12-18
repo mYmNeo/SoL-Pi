@@ -99,6 +99,13 @@ def resolve(project, project_cfg=None, overrides=None, run_id='test-run', shippe
     return swarm_config.resolve(data, project, 'TASK.md', run_id)
 
 
+def isolate_sol_pi(config, explicit_path=None):
+    """Use this checkout for defaults, or a test's explicit temporary SoL-Pi mount."""
+    if config['runtimes']['omp']['sol_pi']:
+        config['runtimes']['omp']['sol_pi_path'] = str(explicit_path or REPO.parent.parent)
+    return config
+
+
 def write_state(root, duration=None, status='running', start=None, **extra):
     config = json.loads((Path(root) / 'run.json').read_text())
     duration = config['duration_seconds'] if duration is None else duration
@@ -113,7 +120,8 @@ def make_run(base, project_cfg=None, overrides=None, files=None, repo=True, trun
     base = Path(base)
     project = base / 'project'
     project.mkdir(parents=True, exist_ok=True)
-    config = resolve(project, project_cfg, overrides, run_id, shipped=shipped)
+    explicit_path = ((project_cfg or {}).get('runtime', {}).get('omp', {}) or {}).get('sol_pi_path')
+    config = isolate_sol_pi(resolve(project, project_cfg, overrides, run_id, shipped=shipped), explicit_path)
     root = base / 'run'
     for folder in ('control', 'logs', 'sessions', 'candidates', 'evidence', 'tmp'):
         (root / folder).mkdir(parents=True, exist_ok=True)

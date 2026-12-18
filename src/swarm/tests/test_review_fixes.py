@@ -142,7 +142,7 @@ class ProjectFileConfig(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'\[isolation\]'):
             self.check('[isolation]\nmode = "none"\n')
         with self.assertRaisesRegex(ValueError, r'\[runtime\]'):
-            self.check('[runtime.pi]\nexecutable = "/tmp/other"\n')
+            self.check('[runtime.omp]\nexecutable = "/tmp/other"\n')
 
     def test_other_sections_and_a_missing_file_are_accepted(self):
         self.assertEqual(self.check('[team]\nmax_workers = 3\n'), {'team': {'max_workers': 3}})

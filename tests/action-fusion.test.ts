@@ -10,7 +10,6 @@ import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@oh-my-pi/p
 import {
 	type BashOperations,
 	createEditToolDefinition,
-	createReadToolDefinition,
 	createWriteToolDefinition,
 } from "@oh-my-pi/pi-coding-agent/extensibility/legacy-pi-coding-agent-shim";
 import {
@@ -61,23 +60,9 @@ function loadFusedTools(options?: ActionFusionOptions): FusedTools {
 	return { edit, write };
 }
 
-/**
- * A `[PATH#TAG]` header carrying the host's own current snapshot tag. The
- * built-in `edit` is hashline-shaped on this host and rejects any tag it did
- * not mint, so the tag must come from a real `read` of the file.
- */
-async function hashlineInput(dir: string, path: string): Promise<string> {
-	const read = createReadToolDefinition(dir);
-	const result = await read.execute(
-		"read-for-tag",
-		{ path } as never,
-		undefined,
-		undefined,
-		createContext(dir),
-	);
-	const header = /^\[([^\]\r\n]+#[0-9A-Fa-f]{4})\]/mu.exec(text(result));
-	if (!header) throw new Error(`read produced no hashline header for ${path}`);
-	return `[${header[1]}]\n`;
+/** The host's default sloppy edit grammar. */
+function sloppyInput(path: string, oldText: string, newText: string): string {
+	return `@@:open ${path}\n@@:find\n${oldText}\n@@:rep\n${newText}`;
 }
 
 function createContext(cwd: string, overrides: Partial<ExtensionContext> = {}): ExtensionContext {
@@ -247,7 +232,7 @@ describe("action fusion then_run", () => {
 
 		const result = await edit.execute(
 			"edit-1",
-			{ input: `${await hashlineInput(dir, filePath)}PUT 1.=1:\n+after\n`, then_run: { command: "check edit" } },
+			{ input: sloppyInput(filePath, "before", "after"), then_run: { command: "check edit" } },
 			undefined,
 			undefined,
 			createContext(dir),
@@ -337,13 +322,11 @@ describe("action fusion then_run", () => {
 		};
 		const { edit } = loadFusedTools({ bashOptions: { operations } });
 
-		// A stale snapshot tag is how the host's hashline `edit` reports failure: it
-		// returns `isError` rather than throwing, so the follow-up must not run and
-		// the file must keep its original content.
+		// A failed host edit must not run the follow-up or change the file.
 		await expect(
 			edit.execute(
 				"edit-2",
-				{ input: `[${filePath}#0000]\nPUT 1.=1:\n+after\n`, then_run: { command: "must not run" } },
+				{ input: sloppyInput(filePath, "missing", "after"), then_run: { command: "must not run" } },
 				undefined,
 				undefined,
 				createContext(dir),

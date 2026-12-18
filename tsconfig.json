@@ -12,5 +12,5 @@
 		"allowImportingTsExtensions": true,
 		"skipLibCheck": true
 	},
-	"include": ["src/sol-pi/**/*.ts", "tests/**/*.ts"]
+	"include": ["src/sol-pi/**/*.ts", "src/model-switch/omp/**/*.ts", "src/swarm/**/*.ts", "tests/**/*.ts"]
 }

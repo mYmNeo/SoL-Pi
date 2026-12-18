@@ -144,7 +144,7 @@ test("default return judges ignore ambient overrides and check every ten calls",
   }
 });
 
-test("session tools: GPT keeps Pi bash; Claude replaces only bash with YIELD_NOTE", async () => {
+test("session tools: GPT keeps omp bash; Claude replaces only bash with YIELD_NOTE", async () => {
   const { installWith, YIELD_NOTE, parseDecision } = await import("../extension.js");
   for (const model of [SOL, OPUS]) {
     const handlers = new Map(), registered = [], active = [];
@@ -154,7 +154,7 @@ test("session tools: GPT keeps Pi bash; Claude replaces only bash with YIELD_NOT
     assert.equal(registered.length, 0, "no global bash override");
     await handlers.get("session_start")({}, ctxOf([], model));
     await handlers.get('before_agent_start')({}, ctxOf([], model));
-    assert.deepEqual(active, [], "the active tool set stays Pi's own");
+    assert.deepEqual(active, [], "the active tool set stays omp's own");
     assert.deepEqual([...tools.keys()], ["bash", "read"]);
     assert.equal(registered.length, model === SOL ? 0 : 1);
     assert.equal(tools.get("bash").description, def.description + (model === OPUS ? ` ${YIELD_NOTE}` : ""));
@@ -317,12 +317,11 @@ test("a rate-limited summary call is retried with back-off; a refusal is not", a
   const replies = [{ stopReason: "error", errorMessage: '429 {"type":"rate_limit_error","message":"Model capacity reached"}', content: [] },
     { stopReason: "stop", content: [{ type: "text", text: REPLY }], usage: { input: 9, output: 9 } }];
   const waits = [];
-  const ctx = { modelRegistry: { complete: async () => replies.shift() } };
-  const r = await callCheap(ctx, HAIKU, { system: "s", user: "u" }, async (ms) => waits.push(ms));
+  const ctx = { modelRegistry: { getApiKeyAndHeaders: async () => ({ ok: true }) } };
+  const r = await callCheap(ctx, HAIKU, { system: "s", user: "u" }, async (ms) => waits.push(ms), async () => replies.shift());
   assert.ok(r.ok); assert.deepEqual(waits, [5000]);
   let n = 0;
-  const refused = { modelRegistry: { complete: async () => { n++; return { stopReason: "error", errorMessage: "400 content_filter", content: [] }; } } };
-  assert.equal((await callCheap(refused, HAIKU, { system: "s", user: "u" }, async () => {})).ok, false);
+  assert.equal((await callCheap(ctx, HAIKU, { system: "s", user: "u" }, async () => {}, async () => { n++; return { stopReason: "error", errorMessage: "400 content_filter", content: [] }; })).ok, false);
   assert.equal(n, 1);
 });
 
@@ -587,19 +586,6 @@ test("a handed-back command resolves to bash's structured result in a script; en
   assert.match(out.content[1].text, /\[Background job 1 ended after 1 min \(exit 0\): run-evaluation\]\nevaluation: 0.42/, "the script's own result carries it");
 });
 
-test("Pi's package is found from the running pi command when the bare import cannot see Pi's aliases", async () => {
-  const { piPackage } = await import("../extension.js");
-  const os = await import("node:os"); const fs = await import("node:fs"); const nodePath = await import("node:path");
-  const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "pi-lookup-")), pkg = nodePath.join(root, "lib", "node_modules", "@earendil-works", "pi-coding-agent");
-  fs.mkdirSync(nodePath.join(pkg, "dist", "bundle"), { recursive: true });
-  fs.writeFileSync(nodePath.join(pkg, "package.json"), JSON.stringify({ name: "@earendil-works/pi-coding-agent", type: "module", exports: { ".": { import: "./dist/index.js" } } }));
-  fs.writeFileSync(nodePath.join(pkg, "dist", "index.js"), "export const createBashToolDefinition = () => 'bash'; export const createCodemodeExtension = () => 'codemode';");
-  fs.writeFileSync(nodePath.join(pkg, "dist", "bundle", "cli.js"), "");
-  fs.mkdirSync(nodePath.join(root, "bin")); fs.symlinkSync(nodePath.join(pkg, "dist", "bundle", "cli.js"), nodePath.join(root, "bin", "pi"));
-  const m = await piPackage(nodePath.join(root, "bin", "pi"), async () => { throw new Error("missing"); });
-  assert.equal(m.createBashToolDefinition(), "bash", "found through the bin symlink"); assert.equal(m.createCodemodeExtension(), "codemode");
-  assert.deepEqual(await piPackage(nodePath.join(root, "nowhere.js"), async () => { throw new Error("missing"); }), {}, "outside Pi: nothing");
-});
 
 test("Claude sessions get control back after Claude Code's 2-minute Bash timeout, other models after the 5-minute cache lifetime", async () => {
   const { yieldMsFor, CLAUDE_CODE_BASH_TIMEOUT_MS } = await import("../extension.js");
@@ -625,7 +611,7 @@ test("no priced compaction on GPT; the same session on Claude still gets one", a
   assert.ok(r.c.state.cuts >= 0 && r.calls.length === 1, "Claude: the cut is still requested");
 });
 
-test("a new process (pi --continue) keeps the hand-off judge's cadence from the session", async () => {
+test("a new process (omp --continue) keeps the hand-off judge's cadence from the session", async () => {
   const base = session({ turns: 15 });
   const entries = base.map((e) => (e.type === "message" && e.message.role === "assistant" ? { ...e, message: { ...e.message, provider: SOL.provider, model: SOL.id } } : e));
   entries.push({ type: "custom", customType: "sol-pi-v2", data: { kind: "decision", mechanism: "handoff-judge", calls: 10, handoff: false } });

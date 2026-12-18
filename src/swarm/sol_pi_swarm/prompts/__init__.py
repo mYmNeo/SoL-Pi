@@ -350,7 +350,7 @@ def sharing_text(config):
 def worker_prompt(root, config, wid, turn, model=None, thinking=None):
     worker = _controllers(root, config)[0]
     scored = config.get('evaluation') is not None
-    sol_pi = config['runtimes']['pi']['sol_pi']
+    sol_pi = config['runtimes']['omp']['sol_pi']
     model = model or config['models'][config['worker']['model']]['id']
     thinking = thinking or config['worker']['thinking']
     extra = worker_task_block(root, config) + '\n'
@@ -374,7 +374,7 @@ def worker_prompt(root, config, wid, turn, model=None, thinking=None):
                         'immediately after reporting. Analytical work may report without a candidate. No manual claims, leases, role budgets, digests or '
                         'acknowledgements. Do not create extra model agents, alter protected files, use historical solutions, or change proxy/auth/model/effort. '
                         f'Read {root}/control/team-contract.md if the agreement is no longer clear. Turn {turn}.')
-    runtime = f'{"SoL-Pi" if sol_pi else "Pi"}/{model} {thinking}'
+    runtime = f'{"SoL-Pi" if sol_pi else "omp"}/{model} {thinking}'
     prompt = extra + (f'You are {wid}, one of the authorized {runtime} workers, with membership shown by work/observe. Do not launch additional agents or '
                       'change model, effort, proxy or credentials.\n'
                       f'Controller: {worker}\n'

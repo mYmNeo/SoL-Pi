@@ -4,13 +4,13 @@
  */
 
 // node --test tests/test_worker_inbox.mjs
-// The worker's team-updates extension, tested with a stand-in for Pi's extension API (no Pi needed).
+// The worker's team-updates extension, tested with a stand-in for omp's extension API (no omp needed).
 import assert from 'node:assert/strict';
 import {mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {MAX_CHARS, compose, readInbox, teamInbox} from '../sol_pi_swarm/runtime/pi_extensions/worker-inbox.mjs';
+import {MAX_CHARS, compose, readInbox, teamInbox} from '../sol_pi_swarm/runtime/omp_extensions/worker-inbox.mjs';
 
 const item = (seq, text = `update ${seq}`) => ({seq, created: seq, text});
 

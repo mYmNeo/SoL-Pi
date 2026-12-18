@@ -20,7 +20,7 @@
 
 ## 📰 News
 
-- **2026-12-17** — **SoL-Pi v2 is released** ([blog](https://nvlabs.github.io/SoL-Pi/v2/)). **Model Switch** hands the execution steps of a session to a cheaper model, for Pi, Codex CLI and Claude Code ([`src/model-switch`](src/model-switch)); on EdgeBench it lowers API cost by **26%** within one point of the frontier model alone. **Agent Swarm** (Ultra mode) runs a coordinator with up to 20 parallel workers ([`src/swarm`](src/swarm)) and matches Codex `ultra` at **6.6%** lower cost. Also released: [Voxt Fast](examples/voxt-fast/README.md), an offline macOS dictation app optimized with Agent Swarm ([download](https://github.com/NVlabs/SoL-Pi/releases/tag/voxt-fast-v0.3.0)). See [SoL-Pi v2](#-sol-pi-v2) below to install.
+- **2026-12-17** — **SoL-Pi v2 is released** ([blog](https://nvlabs.github.io/SoL-Pi/v2/)). **Model Switch** hands the execution steps of a session to a cheaper model, for oh-my-pi, Codex CLI and Claude Code ([`src/model-switch`](src/model-switch)); on EdgeBench it lowers API cost by **26%** within one point of the frontier model alone. **Agent Swarm** (Ultra mode) runs a coordinator with up to 20 parallel workers ([`src/swarm`](src/swarm)) and matches Codex `ultra` at **6.6%** lower cost. Also released: [Voxt Fast](examples/voxt-fast/README.md), an offline macOS dictation app optimized with Agent Swarm ([download](https://github.com/NVlabs/SoL-Pi/releases/tag/voxt-fast-v0.3.0)). See [SoL-Pi v2](#-sol-pi-v2) below to install.
 - **2026-11-20** — Announced SoL-Pi v2 development, with support for Codex and Claude Code and **Ultra**, an agent-swarm mode.
 - **2026-10-14** — Released the [SoL-Pi Skill](examples/sol-pi-skill/README.md) example: use SoL-Pi as a skill from Claude Code (`/sol-pi`) or Codex (`$sol-pi`). The current task is handed to SoL-Pi with the host conversation as context, runs in the background, and its result is reported back to the session.
 - **2026-10-13** — Released the [SoL-Pi Visual](examples/solpi-visual/README.md) example for 3D scene reconstruction in Blender. On this task, it lowers the cost per scene by **37%** compared with Codex, with 13% fewer model calls. See the example for visual scores and scene comparisons.
@@ -31,7 +31,7 @@ SoL-Pi v2 spends the frontier model on decisions and hands their execution to ch
 
 | Component | Path | Install from a checkout |
 |---|---|---|
-| Model Switch for Pi 1.2.0 | [`src/model-switch/pi`](src/model-switch/pi/README.md) | `./install.sh pi` |
+| Model Switch for oh-my-pi 19.8.0 | [`src/model-switch/omp`](src/model-switch/omp/README.md) | `./install.sh omp` |
 | Model Switch for Codex CLI | [`src/model-switch/codex`](src/model-switch/codex/README.md) | `./install.sh codex` |
 | Model Switch for Claude Code | [`src/model-switch/claude-code`](src/model-switch/claude-code/README.md) | `./install.sh claude-code` |
 | Agent Swarm (Ultra mode) | [`src/swarm`](src/swarm/README.md) | `./install.sh swarm` |
@@ -43,7 +43,7 @@ cd SoL-Pi
 ./install.sh --help
 ```
 
-The rest of this README covers SoL-Pi v1, which installs with `pi install git:github.com/NVlabs/SoL-Pi`.
+The rest of this README covers SoL-Pi v1 installation and configuration on oh-my-pi. The v2 benchmark results were measured with upstream Pi; see the component guides for their current hosts and validation status.
 
 ## 💡 TL;DR
 
@@ -51,7 +51,7 @@ The rest of this README covers SoL-Pi v1, which installs with `pi install git:gi
 
 SoL-Pi is a standalone extension for oh-my-pi that packages four reusable efficiency mechanisms discovered through scaled auto-research loops. It reduces repeated model turns, context replay, oversized observations, and unnecessary long-log reading while preserving the work and evidence an agent needs to finish a task.
 
-SoL-Pi runs on top of an unmodified `omp` 19.2.0 release. Every mechanism is opt-in and disabled by default.
+SoL-Pi runs on top of an unmodified `omp` 19.8.0 release. Every mechanism is opt-in and disabled by default.
 
 ## Introduction
 
@@ -90,7 +90,7 @@ Read our paper: [SoL-Pi: Recursively Scaling Auto-Research Loops for Efficient A
 ### Requirements
 
 - Bun 1.4.4 or newer
-- [oh-my-pi](https://github.com/can1357/oh-my-pi) (`omp`) 19.2.0, distributed as `@oh-my-pi/pi-coding-agent@19.2.0`
+- [oh-my-pi](https://github.com/can1357/oh-my-pi) (`omp`) 19.8.0, distributed as `@oh-my-pi/pi-coding-agent@19.8.0`
 - Node.js 22.19 or newer, only to run the standalone repository scripts (`scripts/check-omp-compat.mjs`, `scripts/check-sol-pi-config.mjs`)
 
 `omp` distributes its runtime packages as raw TypeScript and is a Bun-only runtime; Node cannot import them.
@@ -100,7 +100,7 @@ Read our paper: [SoL-Pi: Recursively Scaling Auto-Research Loops for Efficient A
 Install the tested oh-my-pi release:
 
 ```bash
-bun install --global @oh-my-pi/pi-coding-agent@19.2.0
+bun install --global @oh-my-pi/pi-coding-agent@19.8.0
 omp --version
 ```
 
@@ -191,7 +191,7 @@ bun audit --audit-level=high
 node scripts/check-omp-compat.mjs
 ```
 
-`bun run check` covers TypeScript and the complete test suite. The development dependency set is pinned to oh-my-pi 19.2.0; the runtime packages remain peer dependencies so `omp` owns their installation and upgrades.
+`bun run check` covers TypeScript and the complete test suite. The development dependency set is pinned to oh-my-pi 19.8.0; the runtime packages remain peer dependencies so `omp` owns their installation and upgrades.
 
 ## Project Status
 

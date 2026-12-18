@@ -41,7 +41,7 @@ export function coordinatorShell(base, limit = 60, audit = () => {}, observeLimi
       catch (error) {
         throw new Error(`${error.message}\n${guidance}`);
       }
-      // Pi >= 1.0 bash returns a failed command as an isError result instead of throwing.
+      // omp bash returns a failed command as an isError result instead of throwing.
       if (result?.isError === true) {
         const content = [...(result.content ?? [])];
         const last = content.findLastIndex(block => block.type === 'text');

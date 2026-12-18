@@ -1,0 +1,2 @@
+[test]
+pathIgnorePatterns = ["src/model-switch/**", "src/swarm/**"]

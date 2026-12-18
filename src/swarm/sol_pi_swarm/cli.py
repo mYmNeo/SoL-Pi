@@ -346,7 +346,7 @@ def main(argv=None):
     p.add_argument('--direction', choices=['maximize', 'minimize'])
     p.add_argument('--max-workers', type=int)
     p.add_argument('--single', action='store_true', help='one agent, no workers (needs features.single_mode)')
-    p.add_argument('--no-sol-pi', action='store_true', help='run workers on plain Pi for this run')
+    p.add_argument('--no-sol-pi', action='store_true', help='run workers on plain omp for this run')
     p.add_argument('--isolation', choices=['none', 'bubblewrap'])
     p.add_argument('--dashboard-port', type=int)
     p.add_argument('--runs-dir', help=f'where run directories go (default {default_runs_dir()})')

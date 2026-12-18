@@ -16,7 +16,7 @@ from .gateway import SCALE
 from .lines import git
 from .run import Run
 from .runtime import records
-from .runtime.pi import Pi
+from .runtime.omp import Omp
 from .util import read_json, write_json
 
 
@@ -107,8 +107,8 @@ def team_checks(run):
 def session_checks(run):
     config, checks = run.config, {}
     coordinator = config['models'][config['coordinator']['model']]
-    if config['coordinator']['runtime'] == 'pi':
-        proof = Pi.session_audit(run.root / 'sessions' / 'main.jsonl')
+    if config['coordinator']['runtime'] == 'omp':
+        proof = Omp.session_audit(run.root / 'sessions' / 'main.jsonl')
         checks['one_coordinator_session'] = len(set(proof['session_ids'])) == 1
         checks['coordinator_model'] = set(proof['models']) <= {coordinator['id']} and bool(proof['models'])
         checks['coordinator_effort'] = set(proof['efforts']) <= {config['coordinator']['thinking']}
@@ -132,7 +132,7 @@ def session_checks(run):
     models, efforts, custom, sessions = set(), set(), set(), 0
     for path in (run.root / 'sessions').glob('w*.jsonl'):
         sessions += 1
-        proof = Pi.session_audit(path)
+        proof = Omp.session_audit(path)
         models |= set(proof['models'])
         efforts |= set(proof['efforts'])
         for line in path.read_text(errors='replace').splitlines():
@@ -143,9 +143,9 @@ def session_checks(run):
                     pass
     checks['worker_models'] = models <= allowed_models
     checks['worker_efforts'] = efforts <= allowed_efforts
-    if config['runtimes']['pi']['sol_pi'] and models:
+    if config['runtimes']['omp']['sol_pi'] and models:
         checks['sol_pi_active_in_workers'] = any('sol-pi' in x for x in custom)
-    if not config['runtimes']['pi']['sol_pi']:
+    if not config['runtimes']['omp']['sol_pi']:
         checks['sol_pi_absent'] = not any('sol-pi' in x for x in custom)
     return checks, {'worker_sessions': sessions, 'worker_models_seen': sorted(models)}
 

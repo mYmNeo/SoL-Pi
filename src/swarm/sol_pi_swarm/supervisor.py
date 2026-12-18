@@ -60,8 +60,8 @@ class Supervisor:
         self.config = self.run.config
         self.stop = self.run.stop
         self.coordinator_runtime = get_runtime(self.config['coordinator']['runtime'], self.config)
-        self.worker_runtime = get_runtime('pi', self.config)
-        self.runtimes = {'pi': self.worker_runtime, self.coordinator_runtime.name: self.coordinator_runtime}
+        self.worker_runtime = get_runtime('omp', self.config)
+        self.runtimes = {'omp': self.worker_runtime, self.coordinator_runtime.name: self.coordinator_runtime}
         self.health = StreamHealth(self.runtimes)
         self.processes = {}
         self.mutex = threading.Lock()
@@ -112,14 +112,14 @@ class Supervisor:
                 line = 'new:' + wid
             placed = lines.place(wid, line, (assignment or {}).get('source_line') or TRUNK)
         directory = Path(placed['directory'])
-        # Files Pi may create under .pi/ in a line stay out of the line's commits.
+        # Files omp may create under .omp/ in a line stay out of the line's commits.
         exclude = Path(git(directory, 'rev-parse', '--git-path', 'info/exclude').stdout.strip())
         if not exclude.is_absolute():
             exclude = directory / exclude
         exclude.parent.mkdir(parents=True, exist_ok=True)
         text = exclude.read_text() if exclude.exists() else ''
-        if '.pi/' not in text.splitlines():
-            exclude.write_text(text + ('' if not text or text.endswith('\n') else '\n') + '.pi/\n')
+        if '.omp/' not in text.splitlines():
+            exclude.write_text(text + ('' if not text or text.endswith('\n') else '\n') + '.omp/\n')
         return directory, placed
 
     # ---- actors --------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""Stream health (health.py) and the runtime adapters' event-stream readers (runtime/pi.py, runtime/codex.py)."""
+"""Stream health (health.py) and the runtime adapters' event-stream readers (runtime/omp.py, runtime/codex.py)."""
 import json
 import tempfile
 import unittest
@@ -10,12 +10,12 @@ import helpers
 from sol_pi_swarm import runtime
 from sol_pi_swarm.health import StreamHealth, StreamWatch, retry_policy, stop_reason, transient_model_error
 from sol_pi_swarm.runtime.codex import Codex
-from sol_pi_swarm.runtime.pi import Pi, provider_name
+from sol_pi_swarm.runtime.omp import Omp, provider_name
 
 REGION = 'Workspace is not authorized in this region.'
 
 
-def pi_end(stop, error=None):
+def omp_end(stop, error=None):
     message = {'role': 'assistant', 'stopReason': stop}
     if error:
         message['errorMessage'] = error
@@ -29,7 +29,7 @@ class LogCase(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         with tempfile.TemporaryDirectory() as project:
             self.config = helpers.resolve(Path(project))
-        self.pi = Pi(self.config)
+        self.omp = Omp(self.config)
         self.codex = Codex(self.config)
 
     def log(self, name, *lines):
@@ -42,28 +42,28 @@ class LogCase(unittest.TestCase):
 
 class RuntimeRecovery(LogCase):
     def test_terminal_error_is_not_hidden_by_process_success(self):
-        p = self.log('log.jsonl', pi_end('error', REGION))
-        self.assertIn('not authorized', self.pi.terminal_error(p))
-        self.assertFalse(self.pi.had_success(p))
-        self.log('log.jsonl', pi_end('stop'))
-        self.assertIsNone(self.pi.terminal_error(p))
-        self.assertTrue(self.pi.had_success(p))
-        self.assertIsNone(self.pi.terminal_error(self.dir / 'missing.jsonl'))
+        p = self.log('log.jsonl', omp_end('error', REGION))
+        self.assertIn('not authorized', self.omp.terminal_error(p))
+        self.assertFalse(self.omp.had_success(p))
+        self.log('log.jsonl', omp_end('stop'))
+        self.assertIsNone(self.omp.terminal_error(p))
+        self.assertTrue(self.omp.had_success(p))
+        self.assertIsNone(self.omp.terminal_error(self.dir / 'missing.jsonl'))
 
     def test_pi_classifies_assistant_messages_only(self):
-        self.assertEqual(self.pi.classify(json.loads(pi_end('error', 'boom'))), 'failure')
-        self.assertEqual(self.pi.error_text(json.loads(pi_end('error', 'boom'))), 'boom')
+        self.assertEqual(self.omp.classify(json.loads(omp_end('error', 'boom'))), 'failure')
+        self.assertEqual(self.omp.error_text(json.loads(omp_end('error', 'boom'))), 'boom')
         for stop in ('toolUse', 'stop', 'length'):
-            self.assertEqual(self.pi.classify(json.loads(pi_end(stop))), 'success')
-        self.assertIsNone(self.pi.classify({'type': 'message_end', 'message': {'role': 'user', 'stopReason': 'error'}}))
-        self.assertIsNone(self.pi.classify({'type': 'tool_execution_end'}))
+            self.assertEqual(self.omp.classify(json.loads(omp_end(stop))), 'success')
+        self.assertIsNone(self.omp.classify({'type': 'message_end', 'message': {'role': 'user', 'stopReason': 'error'}}))
+        self.assertIsNone(self.omp.classify({'type': 'tool_execution_end'}))
 
     def test_pi_markers_match_the_event_type_only(self):
-        self.assertEqual(self.pi.marker(b'{"type":"tool_execution_start","x":1}'), 'tool_start')
-        self.assertEqual(self.pi.marker(b'{"type":"tool_execution_end"}'), 'tool_end')
-        self.assertEqual(self.pi.marker(b'{"type":"compaction_start"}'), 'compaction_start')
-        self.assertEqual(self.pi.marker(b'{"type":"compaction_end"}'), 'compaction_end')
-        self.assertIsNone(self.pi.marker(b'{"type":"message_update","text":"tool_execution_start"}'))
+        self.assertEqual(self.omp.marker(b'{"type":"tool_execution_start","x":1}'), 'tool_start')
+        self.assertEqual(self.omp.marker(b'{"type":"tool_execution_end"}'), 'tool_end')
+        self.assertEqual(self.omp.marker(b'{"type":"compaction_start"}'), 'compaction_start')
+        self.assertEqual(self.omp.marker(b'{"type":"compaction_end"}'), 'compaction_end')
+        self.assertIsNone(self.omp.marker(b'{"type":"message_update","text":"tool_execution_start"}'))
 
     def test_codex_stream(self):
         p = self.log('codex.jsonl', json.dumps({'type': 'thread.started', 'thread_id': 'th-1'}),
@@ -82,7 +82,7 @@ class RuntimeRecovery(LogCase):
         self.assertIsNone(self.codex.marker(b'not json'))
 
     def test_runtime_registry(self):
-        self.assertIsInstance(runtime.get('pi', self.config), Pi)
+        self.assertIsInstance(runtime.get('omp', self.config), Omp)
         self.assertIsInstance(runtime.get('codex', self.config), Codex)
         with self.assertRaisesRegex(ValueError, 'Unknown runtime'):
             runtime.get('claude', self.config)
@@ -154,11 +154,11 @@ class StopReason(unittest.TestCase):
 class Streams(LogCase):
     def test_stream_health_counts_failures_and_successes_incrementally(self):
         clock = [100.0]
-        health = StreamHealth({'pi': self.pi}, clock=lambda: clock[0])
+        health = StreamHealth({'omp': self.omp}, clock=lambda: clock[0])
         log = self.dir / 'w00.jsonl'
-        health.register('w00', 'g1', log, 'pi')
+        health.register('w00', 'g1', log, 'omp')
         health.poll()                                            # a missing log is not an error
-        self.log('w00.jsonl', pi_end('error', 'boom'), pi_end('error', 'boom again'))
+        self.log('w00.jsonl', omp_end('error', 'boom'), omp_end('error', 'boom again'))
         clock[0] = 110
         health.poll()
         actor = health.public()['w00']
@@ -166,25 +166,25 @@ class Streams(LogCase):
         self.assertNotIn('runtime', actor)
         # A partial line is kept until it is complete.
         with log.open('a') as handle:
-            handle.write(pi_end('stop')[:20])
+            handle.write(omp_end('stop')[:20])
         health.poll()
         self.assertEqual(health.public()['w00']['failures'], 2)
         with log.open('a') as handle:
-            handle.write(pi_end('stop')[20:] + '\n')
+            handle.write(omp_end('stop')[20:] + '\n')
         clock[0] = 120
         health.poll()
         actor = health.public()['w00']
         self.assertEqual((actor['failures'], actor['first_failure'], actor['last_success'], actor['last_error']), (0, None, 120, ''))
         # A new invocation keeps the failure history of the worker.
-        self.log('w00.jsonl', pi_end('error', 'again'))
+        self.log('w00.jsonl', omp_end('error', 'again'))
         health.poll()
-        health.register('w00', 'g2', self.dir / 'w00-2.jsonl', 'pi')
+        health.register('w00', 'g2', self.dir / 'w00-2.jsonl', 'omp')
         self.assertEqual((health.public()['w00']['failures'], health.public()['w00']['generation']), (1, 'g2'))
 
     def test_stream_watch_waits_on_the_model_not_on_tools(self):
         clock = [0.0]
         log = self.dir / 'main.jsonl'
-        watch = StreamWatch(log, self.pi, clock=lambda: clock[0])
+        watch = StreamWatch(log, self.omp, clock=lambda: clock[0])
         watch.poll()
         clock[0] = 601
         self.assertTrue(watch.model_stalled())

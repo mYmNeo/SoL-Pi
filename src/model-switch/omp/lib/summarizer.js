@@ -34,21 +34,24 @@ export const resolveJudgeModel = (ctx, env = process.env) => cheapest(ctx, env.S
 const TRANSIENT_RE = /\b(429|500|502|503|504|529)\b|rate.?limit|overloaded|capacity/i;
 
 /** A complete text reply, or a failed summary (filtered, refused, truncated, or failed after the retries). */
-export async function callCheap(ctx, model, args, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
+export async function callCheap(ctx, model, args, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), completeCall) {
+  completeCall ??= (await import("@oh-my-pi/pi-ai")).complete;
   const t0 = Date.now(); const signal = args.signal ?? AbortSignal.timeout(CACHE_TTL_MS);
   for (let wait = 5000; ; wait *= 2) {
-    const r = await callOnce(ctx, model, { ...args, signal });
+    const r = await callOnce(ctx, model, { ...args, signal }, completeCall);
     if (r.ok || !TRANSIENT_RE.test(`${r.error} ${r.detail}`) || signal.aborted || Date.now() - t0 + wait > CACHE_TTL_MS) return { ...r, latencyMs: Date.now() - t0 };
     await sleep(wait);
   }
 }
 
 // The cap covers the cheap model's own thinking too: Haiku 5.5 thinks by default, and 8000 cut 7 of 250 Opus summaries short.
-async function callOnce(ctx, model, { system, user, images = [], signal, maxTokens = 16000 }) {
+async function callOnce(ctx, model, { system, user, images = [], signal, maxTokens = 16000 }, completeCall) {
   try {
-    const res = await ctx.modelRegistry.complete(model,
-      { systemPrompt: system, messages: [{ role: "user", content: [{ type: "text", text: user }, ...images], timestamp: Date.now() }] },
-      { maxTokens, signal, cacheRetention: "none" });
+    const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
+    if (!auth.ok) return { ok: false, error: "auth", detail: auth.error, usage: null };
+    const res = await completeCall(model,
+      { systemPrompt: [system], messages: [{ role: "user", content: [{ type: "text", text: user }, ...images], timestamp: Date.now() }] },
+      { maxTokens, signal, cacheRetention: "none", ...(auth.apiKey ? { apiKey: auth.apiKey } : {}), headers: auth.headers });
     const text = (res?.content ?? []).filter((b) => b?.type === "text").map((b) => b.text).join("");
     if (res?.stopReason !== "stop" || !text.trim()) {
       return { ok: false, error: res?.stopReason ?? "no_reply", detail: String(res?.errorMessage ?? "").slice(0, 200), usage: res?.usage ?? null };

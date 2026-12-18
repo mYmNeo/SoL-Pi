@@ -58,9 +58,9 @@ class SupervisorCase(helpers.RunCase):
 class LinePlacement(SupervisorCase):
     def setUp(self):
         super().setUp()
-        settings = self.root / 'pi-project' / '.pi'
+        settings = self.root / 'omp-project' / '.omp'
         settings.mkdir(parents=True)
-        (settings / 'settings.json').write_text(json.dumps({'packages': ['/sol-pi']}))
+        (settings / 'settings.json').write_text(json.dumps({'plugins': {'sol-pi': {'enabled': True}}}))
         self.sup = self.make_supervisor()
 
     def test_workers_default_to_their_own_branch_and_coordinator_to_trunk(self):
@@ -70,11 +70,11 @@ class LinePlacement(SupervisorCase):
         self.assertEqual(main_place['line'], TRUNK)
         self.assertEqual((p0['line'], p1['line']), ('w00', 'w01'))
         self.assertNotEqual(w0, w1)
-        # Pi's settings (SoL-Pi registration) live in the run's Pi directory; nothing is written into a line.
-        self.assertFalse((w0 / '.pi').exists())
-        self.assertFalse((main_dir / '.pi').exists())
+        # omp's plugin registration lives in the run's agent directory; nothing is written into a line.
+        self.assertFalse((w0 / '.omp').exists())
+        self.assertFalse((main_dir / '.omp').exists())
         status = helpers.git(w0, 'status', '--porcelain', '--untracked-files=all')
-        self.assertNotIn('.pi', status)
+        self.assertNotIn('.omp', status)
         exclude = Path(helpers.git(w0, 'rev-parse', '--git-path', 'info/exclude'))
         exclude = exclude if exclude.is_absolute() else w0 / exclude
         # A second placement keeps the worker's files and does not repeat the exclude entry.
@@ -82,7 +82,7 @@ class LinePlacement(SupervisorCase):
         again, place = self.sup.line_directory('w00', {'id': 't3'})
         self.assertEqual((again, place['line']), (w0, 'w00'))
         self.assertEqual((w0 / 'notes.md').read_text(), 'session memory')
-        self.assertEqual(exclude.read_text().splitlines().count('.pi/'), 1)
+        self.assertEqual(exclude.read_text().splitlines().count('.omp/'), 1)
 
     def test_shared_line_by_dispatch_field(self):
         self.sup.line_directory('main')
@@ -91,7 +91,7 @@ class LinePlacement(SupervisorCase):
         self.assertEqual(sorted(p0['members']), ['main', 'w00'])
         (self.root / 'lines/trunk/solver.py').write_text('def solve():\n    return 7\n')
         self.assertIn('return 7', (w0 / 'solver.py').read_text())
-        self.assertNotIn('.pi', helpers.git(w0, 'status', '--porcelain', '--untracked-files=all'))
+        self.assertNotIn('.omp', helpers.git(w0, 'status', '--porcelain', '--untracked-files=all'))
 
     def test_branch_from_a_named_source_line(self):
         self.sup.line_directory('w00', {'id': 't1', 'line': 'new:alpha'})
@@ -104,10 +104,10 @@ class LinePlacement(SupervisorCase):
 class ActorLoop(SupervisorCase):
     def launch(self, children, script):
         """Replace only the agent runtime process; git and every other subprocess run for real."""
-        pi = self.config['runtimes']['pi']['executable']
+        omp = self.config['runtimes']['omp']['executable']
 
         def popen(args, **kwargs):
-            if args and args[0] == pi:
+            if args and args[0] == omp:
                 child = REAL_POPEN([sys.executable, '-c', script], **kwargs)
                 children.append((args, kwargs, child))
                 return child
@@ -235,7 +235,7 @@ class Environment(SupervisorCase):
         self.assertEqual(env['NO_PROXY'], 'corp.example,localhost,127.0.0.1,::1')
         self.assertEqual(env['no_proxy'], 'localhost,127.0.0.1,::1')
         self.assertEqual(env['SWARM_ROOT'], str(self.root))
-        self.assertEqual(env['PI_CODING_AGENT_DIR'], str(self.root / 'pi-agent'))
+        self.assertEqual(env['PI_CODING_AGENT_DIR'], str(self.root / 'omp-agent'))
         self.assertEqual(env['PI_TELEMETRY'], '0')
 
 
@@ -279,7 +279,7 @@ class HealthInterruption(SupervisorCase):
         log = self.root / 'logs' / 'main-turn0001.jsonl'
         error = json.dumps({'type': 'message_end', 'message': {'role': 'assistant', 'stopReason': 'error', 'errorMessage': '403 gateway_identity_expired'}})
         log.write_text('\n'.join([error] * 3) + '\n')
-        sup.health.register('main', 'g', log, 'pi')
+        sup.health.register('main', 'g', log, 'omp')
         sup.gateway.ledger.reject(sup.gateway.ledger.identity('main', 'g'), PermissionError('expired'))
         sup.health_tick()
         state = json.loads((self.root / 'state.json').read_text())
@@ -292,7 +292,7 @@ class HealthInterruption(SupervisorCase):
         sup = self.make_supervisor()
         log = self.root / 'logs' / 'main-turn0001.jsonl'
         log.write_text(json.dumps({'type': 'message_end', 'message': {'role': 'assistant', 'stopReason': 'stop'}}) + '\n')
-        sup.health.register('main', 'g', log, 'pi')
+        sup.health.register('main', 'g', log, 'omp')
         sup.health_tick()
         self.assertEqual(json.loads((self.root / 'state.json').read_text())['status'], 'running')
         self.assertFalse(sup.stop.is_set())

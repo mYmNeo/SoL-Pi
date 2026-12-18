@@ -9,9 +9,9 @@
  * Asserts the invariants this extension depends on before it is loaded:
  *
  *  1. Every omp package it builds against is installed at the pinned version.
- *  2. `package.json` declares the extension entry under `omp.extensions`.
- *  3. No leftover legacy Pi-scope specifier remains anywhere under `src/`.
- *  4. The four mechanism entrypoints and the package entry exist on disk.
+ *  2. Both extension packages declare their entries under `omp.extensions`.
+ *  3. No legacy Pi dependency, source specifier, or `.pi` configuration path remains under `src/`.
+ *  4. The v1 mechanisms and the v2 Model Switch entrypoint exist on disk.
  *
  * Runs under plain Node. The omp runtime packages are Bun-only, so this script
  * only ever reads JSON and text from disk — it never imports them.
@@ -23,14 +23,22 @@ import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const OMP_SCOPE = "@oh-my-pi";
-const REQUIRED_VERSION = "19.2.0";
+const REQUIRED_VERSION = "19.8.0";
 const HOST_PACKAGES = ["pi-agent-core", "pi-ai", "pi-coding-agent", "pi-tui", "pi-utils", "omptype"];
 const PACKAGE_ENTRY = "./src/sol-pi/index.ts";
+const EXTENSION_PACKAGES = [
+ { path: "package.json", entry: PACKAGE_ENTRY },
+ { path: "src/model-switch/omp/package.json", entry: "./omp-entry.ts" },
+];
 const MECHANISM_ENTRIES = [
  "src/sol-pi/extensions/action-fusion/index.ts",
  "src/sol-pi/extensions/observation-pack/index.ts",
  "src/sol-pi/extensions/evidence-preserving-reducer/index.ts",
  "src/sol-pi/extensions/online-context-compact/index.ts",
+ "src/sol-pi/index.ts",
+ "src/sol-pi/host-compat.ts",
+ "src/model-switch/omp/omp-entry.ts",
+ "src/swarm/sol_pi_swarm/runtime/omp_extensions/coordinator-audit.ts",
 ];
 const LEGACY_SCOPE = `${"@earendil"}-works/`;
 
@@ -46,14 +54,14 @@ function readJson(path) {
  }
 }
 
-/** Every `.ts` file under `dir`, recursively. */
-function collectTypeScriptFiles(dir) {
+/** Every extension source and host configuration script under `dir`, recursively. */
+function collectSourceFiles(dir) {
  if (!existsSync(dir)) fail(`missing source directory: ${relative(REPO_ROOT, dir)}`);
  const files = [];
  for (const entry of readdirSync(dir, { withFileTypes: true })) {
   const path = join(dir, entry.name);
-  if (entry.isDirectory()) files.push(...collectTypeScriptFiles(path));
-  else if (entry.name.endsWith(".ts")) files.push(path);
+  if (entry.isDirectory()) files.push(...collectSourceFiles(path));
+  else if (/\.(?:ts|js|mjs|py|sh)$/u.test(entry.name)) files.push(path);
  }
  return files;
 }
@@ -74,33 +82,45 @@ function checkHostPackageVersions() {
  return problems;
 }
 
-function checkPackageManifest() {
+function checkPackageManifests() {
  const problems = [];
- const manifest = readJson(join(REPO_ROOT, "package.json"));
- const declared = manifest.omp?.extensions;
- if (!Array.isArray(declared)) {
-  problems.push("package.json is missing the omp.extensions array");
- } else if (!declared.includes(PACKAGE_ENTRY)) {
-  problems.push(`package.json omp.extensions must include ${PACKAGE_ENTRY}`);
- }
- if ("pi" in manifest) problems.push("package.json still declares a legacy pi manifest key");
- for (const section of ["dependencies", "devDependencies", "peerDependencies"]) {
-  for (const name of Object.keys(manifest[section] ?? {})) {
-   if (name.startsWith(LEGACY_SCOPE) || name === "typebox") {
-    problems.push(`package.json ${section} still lists ${name}`);
+ for (const { path, entry } of EXTENSION_PACKAGES) {
+  const manifest = readJson(join(REPO_ROOT, path));
+  const declared = manifest.omp?.extensions;
+  if (!Array.isArray(declared)) {
+   problems.push(`${path} is missing the omp.extensions array`);
+  } else if (!declared.includes(entry)) {
+   problems.push(`${path} omp.extensions must include ${entry}`);
+  }
+  if ("pi" in manifest) problems.push(`${path} still declares a legacy pi manifest key`);
+  for (const section of ["dependencies", "devDependencies", "peerDependencies"]) {
+   for (const [name, version] of Object.entries(manifest[section] ?? {})) {
+    if (name.startsWith(LEGACY_SCOPE) || name === "typebox") {
+     problems.push(`${path} ${section} still lists ${name}`);
+    }
+    if (path !== "package.json" && name === `${OMP_SCOPE}/pi-coding-agent` && version !== REQUIRED_VERSION) {
+     problems.push(`${path} ${section} must pin ${name} to ${REQUIRED_VERSION}`);
+    }
    }
   }
  }
  return problems;
 }
 
-function checkNoLegacySpecifiers() {
+function checkNoLegacyHostUsage() {
  const problems = [];
- for (const path of collectTypeScriptFiles(join(REPO_ROOT, "src"))) {
+ const checks = [
+  [LEGACY_SCOPE, "still references the legacy host scope"],
+  [/from\s+["']pi["']|import\s*\(\s*["']pi["']|require\s*\(\s*["']pi["']\s*\)/u, "still imports the legacy host"],
+  [/(?:^|[/\\"'])\.pi(?:[/\\"']|$)/u, "still references a legacy .pi configuration path"],
+ ];
+ for (const path of collectSourceFiles(join(REPO_ROOT, "src"))) {
   const source = readFileSync(path, "utf8");
   source.split("\n").forEach((line, index) => {
-   if (line.includes(LEGACY_SCOPE)) {
-    problems.push(`${relative(REPO_ROOT, path)}:${index + 1} still imports ${LEGACY_SCOPE}`);
+   for (const [pattern, message] of checks) {
+    if (typeof pattern === "string" ? line.includes(pattern) : pattern.test(line)) {
+     problems.push(`${relative(REPO_ROOT, path)}:${index + 1} ${message}`);
+    }
    }
   });
  }
@@ -108,7 +128,7 @@ function checkNoLegacySpecifiers() {
 }
 
 function checkEntrypoints() {
- return [...MECHANISM_ENTRIES, "src/sol-pi/index.ts", "src/sol-pi/host-compat.ts"]
+ return MECHANISM_ENTRIES
   .filter((entry) => !existsSync(join(REPO_ROOT, entry)))
   .map((entry) => `missing entrypoint: ${entry}`);
 }
@@ -116,8 +136,8 @@ function checkEntrypoints() {
 try {
  const problems = [
   ...checkHostPackageVersions(),
-  ...checkPackageManifest(),
-  ...checkNoLegacySpecifiers(),
+  ...checkPackageManifests(),
+  ...checkNoLegacyHostUsage(),
   ...checkEntrypoints(),
  ];
  if (problems.length > 0) {

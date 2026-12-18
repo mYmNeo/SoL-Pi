@@ -3,9 +3,9 @@
 """Agent runtimes: the CLIs that run one coordinator or worker turn."""
 from .base import TOKEN_ENV, Runtime, records
 from .codex import Codex
-from .pi import Pi
+from .omp import Omp
 
-RUNTIMES = {'pi': Pi, 'codex': Codex}
+RUNTIMES = {'omp': Omp, 'codex': Codex}
 
 
 def get(name, config):

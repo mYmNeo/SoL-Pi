@@ -7,7 +7,7 @@ evidence when a task ends and the coordinator's summary and findings have to be 
 runs, the supervisor polls this inbox every PUSH_SECONDS. New items since the invocation started are appended to
 control/inbox/<worker>.json with increasing sequence numbers: notes addressed to the worker, a new team best,
 findings and scored candidates of other workers, other workers' task reports, and a new coordinator summary. The
-worker's Pi extension (pi_extensions/worker-inbox.mjs) appends the items it has not delivered yet to the result of the
+worker's omp extension (omp_extensions/worker-inbox.mjs) appends the items it has not delivered yet to the result of the
 worker's next finished tool call, so they reach its next model call and stay in the session. Items are bounded previews; the full
 records stay one command away (evidence, findings, source, summary).
 """

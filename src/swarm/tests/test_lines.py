@@ -169,8 +169,8 @@ class UntrackedDependencies(unittest.TestCase):
         self.big.chmod(0o444)
         (template / '.lake/packages/mathlib/lake-manifest.json').write_text('{}')
         (template / '.lake/packages/mathlib/link').symlink_to('Mathlib')
-        (template / '.pi').mkdir()
-        (template / '.pi/settings.json').write_text('{}')
+        (template / '.omp').mkdir()
+        (template / '.omp/settings.json').write_text('{}')
         (self.root / 'control').mkdir()
         self.lines = Lines(self.root, lines_config())
 
@@ -187,7 +187,7 @@ class UntrackedDependencies(unittest.TestCase):
             manifest = line / '.lake/packages/mathlib/lake-manifest.json'
             self.assertNotEqual(os.stat(manifest).st_ino, os.stat(self.big.parent.parent / 'lake-manifest.json').st_ino)  # writable: copy
             self.assertTrue((line / '.lake/packages/mathlib/link').is_symlink())
-            self.assertFalse((line / '.pi/settings.json').exists())                   # never seeded from the template
+            self.assertFalse((line / '.omp/settings.json').exists())                   # never seeded from the template
             self.assertEqual(status(line), '')                                        # ignored: not committed or merged
 
     def test_deleting_a_dependency_in_one_line_leaves_template_and_other_lines(self):
@@ -216,7 +216,7 @@ class UntrackedDependencies(unittest.TestCase):
         self.assertEqual(result['source'], str(self.root / 'worker-template'))
         self.assertEqual((target / 'Main.lean').read_text(), 'local edit\n')    # never overwritten
         self.assertFalse((target / '.gitignore').exists())                       # tracked: git carries it
-        self.assertFalse((target / '.pi').exists())
+        self.assertFalse((target / '.omp').exists())
         self.assertTrue((target / '.lake/packages/mathlib/Mathlib/Basic.olean').exists())
         self.assertEqual(seed_untracked(self.root / 'missing', target), {'seeded': 0, 'source': None})
         # A second pass finds everything in place.

@@ -43,7 +43,7 @@ def _python(config):
 def _tools(config):
     """Real paths of the executables actors run (symlinks resolved; their targets must be mounted)."""
     found = []
-    names = [config['runtimes']['pi']['executable'], 'node', 'git', _python(config)]
+    names = [config['runtimes']['omp']['executable'], 'bun', 'git', _python(config)]
     if config['coordinator'].get('runtime') == 'codex' and config['runtimes'].get('codex', {}).get('executable'):
         names.append(config['runtimes']['codex']['executable'])
     for name in names:
@@ -54,7 +54,7 @@ def _tools(config):
 
 
 def tool_mounts(config):
-    """Read-only directories that hold the tools actors run: Pi, Node, Python, git and SoL-Pi."""
+    """Read-only directories that hold the tools actors run: omp, Bun, Python, git and SoL-Pi."""
     mounts = set()
     for real in _tools(config):
         if _system(real):
@@ -65,8 +65,8 @@ def tool_mounts(config):
             mounts.add(Path(*real.parts[:index]))
         else:
             mounts.add(real.parents[1])
-    if config['runtimes']['pi']['sol_pi'] and config['runtimes']['pi'].get('sol_pi_path'):
-        mounts.add(Path(config['runtimes']['pi']['sol_pi_path']).resolve())
+    if config['runtimes']['omp']['sol_pi'] and config['runtimes']['omp'].get('sol_pi_path'):
+        mounts.add(Path(config['runtimes']['omp']['sol_pi_path']).resolve())
     for raw in config['isolation'].get('runtime_paths', []) + config['isolation'].get('readonly_paths', []):
         mounts.add(Path(raw).resolve())
     # Drop mounts nested inside another mount.
@@ -76,7 +76,7 @@ def tool_mounts(config):
 def sandbox_path(config, path):
     """PATH inside the sandbox. A PATH set in isolation.environment (e.g. a task image's own toolchain) comes
     first, so actors run the project's interpreters; otherwise the tools' real bin directories come first.
-    The harness always starts its own tools (Pi, node, the controllers' Python) by absolute path."""
+    The harness always starts its own tools (omp, Bun, the controllers' Python) by absolute path."""
     tools = [str(real.parent) for real in _tools(config)]
     configured = [p for p in (config['isolation'].get('environment', {}).get('PATH') or '').split(':') if p]
     rest = [p for p in (path or '').split(':') if p]
@@ -139,7 +139,7 @@ def wrap(command, root, config, env, cwd, gateway):
     if (root / 'resources').is_dir():
         args += ['--ro-bind', str(root / 'resources'), str(root / 'resources')]
     args += ['--chdir', str(cwd)]
-    # The command itself may be a symlink (e.g. node_modules/.bin/pi) whose directory is not mounted.
+    # The command itself may be a symlink (e.g. node_modules/.bin/omp) whose directory is not mounted.
     found = shutil.which(command[0])
     if found:
         command = [str(Path(found).resolve()), *command[1:]]

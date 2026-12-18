@@ -6,8 +6,8 @@ We welcome pull requests that make the swarm cheaper, faster or more reliable on
 
 Your PR should:
 
-- Keep the package on the Python standard library, and keep Pi unmodified: workers load Pi and SoL-Pi through their public interfaces.
-- Pass the complete test suite (`python3 -m unittest discover -s tests` and `node --test tests/*.mjs`) and add tests for the behavior it changes. Tests must not call a real model; use the fake Pi and the local provider servers under `tests/`.
+- Keep the package on the Python standard library, and keep oh-my-pi unmodified: workers load omp and SoL-Pi through their public interfaces.
+- Pass the complete test suite (`python3 -m unittest discover -s tests` and `node --test tests/*.mjs`) and add tests for the behavior it changes. Tests must not call a real model; use the fake omp and the local provider servers under `tests/`.
 - Explain what changes for a run: cost, score, wall-clock time or reliability, with measurements where available, and any trade-offs.
 - Document new configuration keys in [docs/configuration.md](docs/configuration.md) and new behavior in [docs/architecture.md](docs/architecture.md).
 

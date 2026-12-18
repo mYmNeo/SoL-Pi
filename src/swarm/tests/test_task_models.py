@@ -102,7 +102,7 @@ class Enabled(TupleCase):
         task = self.start(worker, 'g')
         args, stdin, runtime = supervisor.command(worker, 1, task, None)
         self.assertIsNone(stdin)
-        self.assertEqual(runtime.name, 'pi')
+        self.assertEqual(runtime.name, 'omp')
         joined = ' '.join(args)
         self.assertIn('--provider anthropic-messages', joined)
         self.assertIn('--model ' + self.config['models']['opus']['id'], joined)

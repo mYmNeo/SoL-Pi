@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-// Regression tests for the Pi package, with no provider requests.
+// Regression tests for the omp package, with no provider requests.
 import test from 'node:test';
 import { builtinTools } from './host.js';
 import assert from 'node:assert/strict';
@@ -209,12 +209,6 @@ test('stop hint names only a verified shell PID, never command text', async () =
   assert.doesNotMatch(yieldText(2, 1, 'npm test | tee build.log'), /kill|npm/);
 });
 
-test('Pi package lookup can inject resolution independently of the installed host', async () => {
-  const { piPackage } = await import('../extension.js');
-  const fake = { createBashToolDefinition: () => 'injected' };
-  assert.equal(await piPackage('/nonexistent/pi', async () => fake), fake);
-  assert.deepEqual(await piPackage('/nonexistent/pi', async () => { throw new Error('missing'); }), {});
-});
 
 test('known pairs beat unrelated cheaper models; explicit overrides and unknown-model fallback still work', async () => {
   const { resolveCheapModel, resolveHandoffModel, resolveJudgeModel } = await import('../lib/summarizer.js');
@@ -231,11 +225,12 @@ test('known pairs beat unrelated cheaper models; explicit overrides and unknown-
   }
 });
 
-test('the Pi package manifest exposes exactly the standalone extension', async () => {
+test('the omp package manifest exposes exactly the standalone extension', async () => {
   const { readFile } = await import('node:fs/promises');
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.name, 'sol-pi-v2'); assert.deepEqual(pkg.pi, { extensions: ['./pi-entry.ts'] });
-  assert.equal(pkg.peerDependencies['@earendil-works/pi-coding-agent'], '*');
+  assert.equal(pkg.name, 'sol-pi-v2'); assert.deepEqual(pkg.omp, { extensions: ['./omp-entry.ts'] });
+  assert.equal(pkg.pi, undefined);
+  assert.equal(pkg.peerDependencies['@oh-my-pi/pi-coding-agent'], '19.8.0');
   assert.equal(pkg.dependencies, undefined);
 });
 

@@ -255,8 +255,8 @@ def _fill(root, project, config, rid, statement_text, copy_ignored):
     project_info = import_project(project, root, 'swarm/' + rid, copy_ignored)
     Lines(root, config).ensure_trunk()
     skills = stage_skills(root, config)
-    runtimes = {'pi': get_runtime('pi', config)}
-    if config['coordinator']['runtime'] != 'pi':
+    runtimes = {'omp': get_runtime('omp', config)}
+    if config['coordinator']['runtime'] != 'omp':
         runtimes[config['coordinator']['runtime']] = get_runtime(config['coordinator']['runtime'], config)
     receipts = {name: runtime.prepare(root) for name, runtime in runtimes.items()}
     (root / 'control' / 'coordinator-policy.md').write_text(prompts.coordinator_policy(root, config))
@@ -264,9 +264,9 @@ def _fill(root, project, config, rid, statement_text, copy_ignored):
     write_json(root / 'control' / 'provenance.json', {
         'created_at': now(), 'run_id': rid, 'project': project_info, 'skills': skills,
         'harness': {'version': __version__, 'commit': harness_commit()},
-        'runtimes': {name: {'version': runtime.version(), **({'sol_pi_commit': runtime.sol_pi_commit()} if name == 'pi' else {})}
+        'runtimes': {name: {'version': runtime.version(), **({'sol_pi_commit': runtime.sol_pi_commit()} if name == 'omp' else {})}
                      for name, runtime in runtimes.items()},
-        'pi_project': receipts.get('pi'),
+        'omp_project': receipts.get('omp'),
         'python': sys.version.split()[0], 'platform': platform.platform(),
         'models': {role: config['models'][config[role]['model']]['id'] for role in ('coordinator', 'worker', 'reducer')},
         'isolation': config['isolation']['mode']})

@@ -14,7 +14,7 @@ import test_supervisor
 from sol_pi_swarm import audit, prompts, scoring, setup
 from sol_pi_swarm.config import layered, resolve
 from sol_pi_swarm.run import Run
-from sol_pi_swarm.runtime import Pi
+from sol_pi_swarm.runtime import Omp
 
 git = helpers.git
 
@@ -59,74 +59,97 @@ class DirectoryBecomesLink(unittest.TestCase):
         self.check()
 
 
-class PiConfigurationOutsideLines(test_supervisor.SupervisorCase):
-    def test_line_placement_writes_nothing_into_a_project_pi_directory(self):
-        outside = self.base / 'outside-pi'
+class OmpConfigurationOutsideLines(test_supervisor.SupervisorCase):
+    def test_line_placement_writes_nothing_into_a_project_omp_directory(self):
+        outside = self.base / 'outside-omp'
         outside.mkdir()
         (outside / 'settings.json').write_text('{"user": true}\n')
         trunk = self.root / 'lines' / 'trunk'
-        (trunk / '.pi').symlink_to(outside)                 # the project tracks .pi as a link to another directory
+        (trunk / '.omp').symlink_to(outside)                 # the project tracks .omp as a link to another directory
         git(trunk, 'add', '-A')
-        git(trunk, 'commit', '-q', '-m', 'pi link')
+        git(trunk, 'commit', '-q', '-m', 'omp link')
         sup = self.make_supervisor()
         for worker in ('main', 'w00'):
             directory, _ = sup.line_directory(worker, None if worker == 'main' else {'id': 't1'})
-            self.assertTrue((Path(directory) / '.pi').is_symlink())
+            self.assertTrue((Path(directory) / '.omp').is_symlink())
         self.assertEqual(os.listdir(outside), ['settings.json'])
         self.assertEqual((outside / 'settings.json').read_text(), '{"user": true}\n')
 
-    def test_tracked_pi_settings_stay_as_committed(self):
+    def test_tracked_omp_settings_stay_as_committed(self):
         trunk = self.root / 'lines' / 'trunk'
-        (trunk / '.pi').mkdir()
-        (trunk / '.pi' / 'settings.json').write_text('{"project": true}\n')
+        (trunk / '.omp').mkdir()
+        (trunk / '.omp' / 'settings.json').write_text('{"project": true}\n')
         git(trunk, 'add', '-f', '-A')
-        git(trunk, 'commit', '-q', '-m', 'pi settings')
+        git(trunk, 'commit', '-q', '-m', 'omp settings')
         directory, _ = self.make_supervisor().line_directory('w00', {'id': 't1'})
-        self.assertEqual((Path(directory) / '.pi' / 'settings.json').read_text(), '{"project": true}\n')
+        self.assertEqual((Path(directory) / '.omp' / 'settings.json').read_text(), '{"project": true}\n')
         self.assertEqual(git(directory, 'status', '--porcelain'), '')
 
 
 FAKE_INSTALL = '''#!/bin/sh
-# pi install PATH --approve: record PATH (relative, as Pi does) in $PI_CODING_AGENT_DIR/settings.json; pi list: print it.
-case "$1" in
-  install) printf '{"packages": ["../relative/%s"]}\\n' "$(basename "$2")" > "$PI_CODING_AGENT_DIR/settings.json"; echo "Installed $2" ;;
-  list) echo "User packages:"; echo "    $SOL_PI_PATH" ;;
-  --version) echo 1.3.0 ;;
-esac
+# omp plugin link PATH; omp plugin list --json reports the linked checkout from its registry.
+if [ "$1" = plugin ] && [ "$2" = link ]; then
+  printf '%s' "$3" > "$PI_CODING_AGENT_DIR/linked-path"
+  echo "Linked $3"
+elif [ "$1" = plugin ] && [ "$2" = list ] && [ "$3" = --json ]; then
+  printf '{"npm": [{"name": "sol-pi", "path": "%s/plugins/node_modules/sol-pi"}], "marketplace": []}\\n' "$PI_CODING_AGENT_DIR"
+elif [ "$1" = --version ]; then
+  echo 19.8.0
+fi
 '''
 
 
 class SolPiAgentDirectory(unittest.TestCase):
-    def test_sol_pi_is_registered_in_its_own_pi_directory(self):
+    def test_plugin_list_must_match_the_configured_checkout(self):
+        self.assertIsNone(Omp.linked_plugin('{"npm": [{"path": "/other"}]}', '/sol-pi'))
+        self.assertIsNone(Omp.linked_plugin('not json', '/sol-pi'))
+        self.assertEqual(Omp.linked_plugin('{"npm": [{"name": "sol-pi", "path": "/sol-pi"}]}', '/sol-pi')['name'], 'sol-pi')
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp) / 'checkout'
+            checkout.mkdir()
+            link = Path(tmp) / 'plugins/node_modules/sol-pi'
+            link.parent.mkdir(parents=True)
+            link.symlink_to(checkout)
+            listed = json.dumps({'npm': [{'name': 'sol-pi', 'path': str(link)}]})
+            self.assertEqual(Omp.linked_plugin(listed, checkout)['name'], 'sol-pi')
+
+    def test_sol_pi_is_registered_by_omp_in_its_own_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
             sol_pi = base / 'sol-pi'
-            sol_pi.mkdir()
-            fake = base / 'pi'
+            entry = sol_pi / 'src' / 'model-switch' / 'omp' / 'omp-entry.ts'
+            entry.parent.mkdir(parents=True)
+            entry.touch()
+            fake = base / 'omp'
             fake.write_text(FAKE_INSTALL)
             fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
             project = base / 'project'
             project.mkdir()
             data = layered({'worker': {'model_handoff': {'enabled': False}},
-                            'runtime': {'pi': {'executable': str(fake), 'sol_pi': True, 'sol_pi_path': str(sol_pi)}}},
+                            'runtime': {'omp': {'executable': str(fake), 'sol_pi': True, 'sol_pi_path': str(sol_pi)}}},
                            user_config=helpers.NO_USER_CONFIG)
             config = resolve(data, project, 'TASK.md', 'r1')
             root = base / 'run'
             (root / 'control').mkdir(parents=True)
-            pi = Pi(config)
+            omp = Omp(config)
             os.environ['SOL_PI_PATH'] = str(sol_pi)
             self.addCleanup(os.environ.pop, 'SOL_PI_PATH', None)
-            receipt = pi.prepare(root)
+            linked = root / 'omp-agent-sol-pi' / 'plugins/node_modules/sol-pi'
+            linked.parent.mkdir(parents=True)
+            linked.symlink_to(sol_pi)
+            receipt = omp.prepare(root)
             self.assertTrue(receipt['sol_pi'])
-            worker_dir = root / 'pi-agent-sol-pi'
-            self.assertEqual(json.loads((worker_dir / 'settings.json').read_text())['packages'], [str(sol_pi)])
+            self.assertEqual(Path(receipt['plugin_list']['npm'][0]['path']).resolve(), sol_pi)
+            self.assertEqual((root / 'omp-agent-sol-pi' / 'linked-path').read_text(), str(sol_pi))
+            worker_dir = root / 'omp-agent-sol-pi'
+            self.assertNotIn('packages', json.loads((worker_dir / 'settings.json').read_text()))
             self.assertTrue((worker_dir / 'sol-pi.json').is_file())
-            self.assertEqual(json.loads((root / 'pi-agent' / 'settings.json').read_text())['packages'], [])
-            self.assertFalse((root / 'pi-project' / '.pi').exists())
-            self.assertEqual(pi.environment(root, {})['PI_CODING_AGENT_DIR'], str(root / 'pi-agent'))
-            self.assertEqual(pi.sol_pi_environment(root, {})['PI_CODING_AGENT_DIR'], str(worker_dir))
-            pi.bind_gateway(root, 'http://127.0.0.1:9/v1')
-            for name in ('pi-agent', 'pi-agent-sol-pi'):
+            self.assertNotIn('packages', json.loads((root / 'omp-agent' / 'settings.json').read_text()))
+            self.assertFalse((root / 'omp-project' / '.omp').exists())
+            self.assertEqual(omp.environment(root, {})['PI_CODING_AGENT_DIR'], str(root / 'omp-agent'))
+            self.assertEqual(omp.sol_pi_environment(root, {})['PI_CODING_AGENT_DIR'], str(worker_dir))
+            omp.bind_gateway(root, 'http://127.0.0.1:9/v1')
+            for name in ('omp-agent', 'omp-agent-sol-pi'):
                 self.assertIn('127.0.0.1:9', (root / name / 'models.json').read_text())
 
 

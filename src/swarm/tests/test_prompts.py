@@ -181,9 +181,9 @@ class Worker(unittest.TestCase):
         self.assertIn('[--candidate ID]', text)
         self.assertIn('or the scorer', text)
 
-    def test_plain_pi_and_check_command(self):
-        text = prompts.worker_prompt(self.root, config_for({'runtime': {'pi': {'sol_pi': False}}, 'task': {'check': 'pytest -q'}}), 'w00', 1)
-        self.assertIn('Pi/', text)
+    def test_plain_omp_and_check_command(self):
+        text = prompts.worker_prompt(self.root, config_for({'runtime': {'omp': {'sol_pi': False}}, 'task': {'check': 'pytest -q'}}), 'w00', 1)
+        self.assertIn('omp/', text)
         self.assertNotIn('SoL-Pi', text)
         self.assertIn('pytest -q', text)
 

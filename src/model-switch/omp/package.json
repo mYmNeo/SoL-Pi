@@ -1,0 +1,13 @@
+{
+  "name": "sol-pi-v2",
+  "version": "2.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Same-API model hand-offs and cheap compaction summaries for oh-my-pi 19.8.0",
+  "type": "module",
+  "keywords": ["omp-extension"],
+  "files": ["omp-entry.ts", "extension.js", "lib", "README.md"],
+  "omp": { "extensions": ["./omp-entry.ts"] },
+  "peerDependencies": { "@oh-my-pi/pi-coding-agent": "19.8.0" },
+  "scripts": { "test": "node --test test/*.test.js" }
+}

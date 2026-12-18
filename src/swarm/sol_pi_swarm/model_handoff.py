@@ -6,7 +6,7 @@ Every task starts on the worker model. From the task's min_calls-th model call o
 task and the worker's recent trajectory every few calls and decides whether the rest of the task is low
 enough in reasoning density for a cheaper model. The decision rests on the trajectory alone, so it works
 the same with or without a scorer; scored results of the task, when there are any, are shown as context. On approval the supervisor writes an order file; the worker's
-Pi extension (pi_extensions/worker-handoff.mjs) switches the model in place at the next turn end, so
+omp extension (omp_extensions/worker-handoff.mjs) switches the model in place at the next turn end, so
 the cheaper model continues the same native session in the same work line. A handoff is one-way within
 a task; the next task starts on the worker model again.
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 
 from . import model_state, task_models
 from .config import MODEL_JUDGE
-from .runtime.pi import provider_name
+from .runtime.omp import provider_name
 from .util import now, write_json
 
 STEP_LIMIT = 80          # most recent trajectory steps shown to the judge
@@ -78,7 +78,7 @@ def _epoch(stamp):
 
 
 def session_entries(path, since=None):
-    """Native Pi session entries (one JSON object per line), optionally only those written at or after `since`."""
+    """Native omp session entries (one JSON object per line), optionally only those written at or after `since`."""
     entries = []
     try:
         lines = Path(path).read_text(errors='replace').splitlines()
@@ -162,7 +162,7 @@ def message_text(payload):
 
 
 def judge_effort(model, level):
-    """The effort a judge request sends: the model's thinking_levels mapping of `level`, as Pi maps it."""
+    """The effort a judge request sends: the model's thinking_levels mapping of `level`, as omp maps it."""
     mapped = (model.get('thinking_levels') or {}).get(level, level)
     if mapped in EFFORTS:
         return mapped

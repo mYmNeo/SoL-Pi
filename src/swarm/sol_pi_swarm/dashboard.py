@@ -98,7 +98,7 @@ def operations(root, health, now=None):
 
 
 def coordinator_messages(root, limit=5):
-    """The coordinator's latest text answers (Pi or Codex event streams)."""
+    """The coordinator's latest text answers (omp or Codex event streams)."""
     messages = []
     for log in sorted((Path(root) / 'logs').glob('main-turn*.jsonl'))[-2:]:
         with log.open('rb') as handle:
@@ -129,7 +129,7 @@ def snapshot(root):
     public.update(mode=config.get('team', {}).get('mode'), max_workers=config.get('team', {}).get('max_workers'),
                   scored=config.get('evaluation') is not None, direction=(config.get('evaluation') or {}).get('direction'),
                   coordinator=config.get('coordinator'), worker=config.get('worker'),
-                  sol_pi=config.get('runtimes', {}).get('pi', {}).get('sol_pi'), isolation=config.get('isolation', {}).get('mode'))
+                  sol_pi=config.get('runtimes', {}).get('omp', {}).get('sol_pi'), isolation=config.get('isolation', {}).get('mode'))
     candidates = []
     for path in (root / 'candidates').glob('*/candidate.json'):
         c = _read(path, {})

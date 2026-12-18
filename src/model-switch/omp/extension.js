@@ -9,8 +9,6 @@ import { createHash } from 'node:crypto';
 import { savingsOf } from "./lib/savings.js";
 import { backgroundJobs } from "./lib/jobs.js";
 import { handoffsOf, modelRef, sameModel, entryKey, assistantEntryLookup } from "./lib/session.js";
-import nodePath from "node:path";
-import { pathToFileURL } from "node:url";
 import { resolveCheapModel, resolveHandoffModel, resolveJudgeModel, callCheap, parseReply } from "./lib/summarizer.js";
 import {
   obj, tok, tsOf, textOf, pricesOf, prefixOf, carryUsd, runStats, requestUsd, fileKeepMaxChars, retouchShare, keptUse, rereadsPerCut, scanEvents,
@@ -18,7 +16,7 @@ import {
   tailOptions, loopTurns, tailPriceUsd, cutPriceFloor, cutGate, cacheCold, planAnchor, SUMMARY_SYSTEM, SUMMARY_ONLY_SYSTEM, compactionText, toolCallsOf, CACHE_TTL_MS,
 } from "./lib/policy.js";
 
-
+const EXTENSION_SOURCE = new URL('./omp-entry.ts', import.meta.url).pathname;
 const LOG = "sol-pi-v2"; // one entry per applied mechanism (the evaluation counts kind "applied")
 const RETRY = "solpi-retry"; // a failed or unpaying summary: the next attempt waits for a new carry from here
 
@@ -129,7 +127,7 @@ export function parseDecision(text, key = "handoff") {
 }
 const lastIndex = (a, f) => { for (let i = a.length - 1; i >= 0; i--) if (f(a[i])) return i; return -1; };
 const fingerprint = messages => createHash('sha256').update(JSON.stringify(messages)).digest('hex');
-// Pi records a summary call's usage only on the compaction entry: a failed or unused call is added to the next one.
+// The host records a summary call's usage only on the compaction entry: a failed or unused call is added to the next one.
 const addUsage = (a, b) => { if (!obj(b)) return a; const o = { ...(a || {}) }; for (const [k, v] of Object.entries(b)) o[k] = typeof v === "number" ? (Number(o[k]) || 0) + v : obj(v) ? addUsage(o[k], v) : v; return o; };
 
 export function createController(pi, opts = {}) {
@@ -666,8 +664,9 @@ export function createController(pi, opts = {}) {
   return { state: s, gpu, noteImages, maybeJudge, switchAtTurnEnd, cheapNote, handBackView, onAgentEnd, yieldingBash, backgroundNotices, jobs, onTurnEnd, onBeforeCompact, configure, restoreHandoff, restoreCadence, modelSelected, status, warnOnce, close: () => { s.closed = true; s.epoch++; } };
 }
 
-/** Register Pi's bash wrapper only for Claude; GPT keeps Pi's built-in definition. */
+/** Register omp's bash wrapper only for Claude; GPT keeps omp's built-in definition. */
 export function installWith(pi, bashDefinition, opts = {}) {
+  const shellSettings = opts.shellSettings ?? (() => ({}));
   let liveJobs = { results: new Map() }, c = createController(pi, { ...opts, liveJobs }), started = false, ready = false;
   pi.on("turn_end", async (e, ctx) => {
     c.jobs.endBatch();
@@ -685,25 +684,24 @@ export function installWith(pi, bashDefinition, opts = {}) {
   pi.on("before_provider_request", (e) => c.cheapNote(e));
   pi.on("context", (e, ctx) => c.handBackView(e, ctx));
   pi.on("session_before_compact", (e, ctx) => c.onBeforeCompact(e, ctx));
-  let wrapped = false, ownPath;
+  let wrapped = false, ownPath = EXTENSION_SOURCE;
   const bashTool = () => pi.getAllTools?.().find(t => t.name === 'bash');
   function syncBash(ctx, fresh = false) {
     if (!ready) return;
     const tool = bashTool(), source = tool?.sourceInfo;
-    const stock = source?.source === 'builtin' && source.path === 'builtin:bash' && tool.promptGuidelines?.length > 0;
-    c.state.bashDisabled = !bashDefinition || !pi.getActiveTools?.().includes('bash') || !(stock || (ownPath && source?.path === ownPath));
+    const stock = source?.source === 'builtin' && source.path === '<builtin:bash>';
+    const own = ownPath && source?.path === ownPath;
+    c.state.bashDisabled = !bashDefinition || !pi.getActiveTools?.().includes('bash') || !(stock || own);
     if (!bashDefinition) return c.warnOnce(ctx, 'bash-yield-skipped', 'Stock bash factory unavailable; leaving bash unchanged.', 'missing-factory');
     if (c.state.bashDisabled) return c.warnOnce(ctx, 'bash-yield-skipped', 'Active bash is not verifiably stock; leaving it unchanged and not forwarding background output.', 'external-bash');
     const claude = ctx.model?.api === "anthropic-messages";
     if ((!fresh && claude === wrapped) || (!claude && !wrapped)) return;
-    const settings = pi.getSettings?.() ?? {};
-    const def = bashDefinition(ctx.cwd, { shellPath: settings.shellPath, commandPrefix: settings.shellCommandPrefix });
+    const settings = shellSettings(ctx.cwd);
+    const def = bashDefinition(ctx.cwd, { commandPrefix: settings.shellCommandPrefix });
     if (claude) {
-      pi.registerTool({ ...def, description: `${def.description} ${yieldNote(c.gpu)}`, execute: (id, params, signal, onUpdate, ctx) => c.yieldingBash(def, id, params, signal, ctx) });
+      pi.registerTool({ ...def, sourcePath: ownPath, description: `${def.description} ${yieldNote(c.gpu)}`, execute: (id, params, signal, onUpdate, ctx) => c.yieldingBash(def, id, params, signal, ctx) });
       wrapped = true;
-    } else if (wrapped) { pi.registerTool(def); wrapped = false; }
-    const after = bashTool()?.sourceInfo;
-    ownPath = after?.source !== 'builtin' ? after?.path : undefined;
+    } else if (wrapped) { pi.registerTool({ ...def, sourcePath: ownPath }); wrapped = false; }
   }
   pi.on("model_select", (e, ctx) => { if (c.modelSelected(e)) syncBash(ctx); c.status(ctx); });
   function startBranch(ctx, tree) {
@@ -721,30 +719,11 @@ export function installWith(pi, bashDefinition, opts = {}) {
   return c;
 }
 
-/** Pi's own package: by name where Pi's extension aliases reach this module, else from the running pi command (the
- * backend's .mjs entry is imported natively, outside the aliases). {} outside Pi. */
-export async function piPackage(argv1 = process.argv[1], lookup = () => typeof require === 'function' ? require('@earendil-works/pi-coding-agent') : import('@earendil-works/pi-coding-agent')) {
-  try { return await lookup(); } catch {}
-  try {
-    for (let d = nodePath.dirname(fs.realpathSync(argv1)); d !== nodePath.dirname(d); d = nodePath.dirname(d)) {
-      const f = nodePath.join(d, "package.json");
-      if (!fs.existsSync(f)) continue;
-      const pkg = JSON.parse(fs.readFileSync(f, "utf8"));
-      if (pkg.name === "@earendil-works/pi-coding-agent") {
-        const bundle = nodePath.join(d, 'dist/bundle/index.js');
-        return await import(pathToFileURL(fs.existsSync(bundle) ? bundle : nodePath.join(d, pkg.exports?.["."]?.import ?? pkg.main ?? "dist/index.js")).href);
-      }
-    }
-  } catch {}
-  return {};
-}
-
-export default async function install(pi, lookup = piPackage) {
+export default async function install(pi, lookup) {
   const mod = await lookup();
-  const bash = mod.createBashToolDefinition && ((cwd, options) => {
-    // SettingsManager normalizes shell paths exactly as Pi's own runtime does, without file I/O.
-    const settings = mod.SettingsManager?.inMemory({ shellPath: options.shellPath });
-    return mod.createBashToolDefinition(cwd, { ...options, shellPath: settings ? settings.getShellPath() : options.shellPath });
-  });
-  return installWith(pi, bash ?? null);
+  const shellSettings = cwd => {
+    const settings = mod.SettingsManager?.create(cwd);
+    return { shellCommandPrefix: settings?.getShellCommandPrefix() };
+  };
+  return installWith(pi, mod.createBashToolDefinition ?? null, { shellSettings });
 }

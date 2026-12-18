@@ -29,7 +29,7 @@ class ConfigCase(unittest.TestCase):
 class Defaults(ConfigCase):
     def test_defaults_describe_a_swarm_without_scorer(self):
         c = self.resolve()
-        self.assertEqual((c['coordinator']['runtime'], c['coordinator']['model'], c['coordinator']['thinking']), ('pi', 'opus', 'high'))
+        self.assertEqual((c['coordinator']['runtime'], c['coordinator']['model'], c['coordinator']['thinking']), ('omp', 'opus', 'high'))
         self.assertEqual((c['worker']['model'], c['worker']['thinking'], c['reducer']['model']), ('sol', 'xhigh', 'sol'))
         self.assertEqual(c['team'], {'mode': 'swarm', 'max_workers': 20, 'max_concurrent': 20, 'shared_line_limit': 4, 'task_models': [],
                                      'task_models_session': 'separate', 'task_model_fields': ['context', 'tools', 'model'],
@@ -130,7 +130,7 @@ class FeatureGates(ConfigCase):
         self.rejects({'coordinator': {'runtime': 'codex'}, 'features': {'codex_coordinator': True}}, 'openai-responses')
         c = self.resolve({'coordinator': {'runtime': 'codex', 'model': 'sol'}, 'features': {'codex_coordinator': True}})
         self.assertEqual(c['coordinator']['runtime'], 'codex')
-        self.rejects({'coordinator': {'runtime': 'claude'}}, 'pi or codex')
+        self.rejects({'coordinator': {'runtime': 'claude'}}, 'omp or codex')
 
     def test_single_mode_needs_the_feature_and_pi(self):
         self.rejects({'team': {'mode': 'single'}}, 'features.single_mode')
@@ -138,7 +138,7 @@ class FeatureGates(ConfigCase):
         self.assertEqual((c['team']['mode'], c['team']['max_workers'], c['team']['max_concurrent']), ('single', 0, 0))
         self.assertEqual(swarm_config.models_for(c, 'main'), {c['models']['opus']['id'], c['models']['sol']['id']})
         self.rejects({'team': {'mode': 'single'}, 'features': {'single_mode': True, 'codex_coordinator': True},
-                      'coordinator': {'runtime': 'codex', 'model': 'sol'}}, 'Single mode runs the Pi runtime')
+                      'coordinator': {'runtime': 'codex', 'model': 'sol'}}, 'Single mode runs the omp runtime')
         self.rejects({'team': {'mode': 'pair'}}, 'swarm or single')
 
     def test_task_models_need_the_feature_and_known_models(self):
@@ -159,7 +159,7 @@ class Validation(ConfigCase):
         self.rejects({'worker': {'model': 'nope'}}, r"worker.model 'nope' is not defined")
         self.rejects({'reducer': {'model': 'nope'}}, r"reducer.model 'nope' is not defined")
         self.rejects({'worker': {'thinking': 'ultra'}}, 'worker.thinking')
-        self.rejects({'worker': {'runtime': 'codex'}}, 'worker.runtime must be pi')
+        self.rejects({'worker': {'runtime': 'codex'}}, 'worker.runtime must be omp')
 
     def test_team_limits(self):
         self.rejects({'team': {'max_workers': 0}}, 'max_workers')

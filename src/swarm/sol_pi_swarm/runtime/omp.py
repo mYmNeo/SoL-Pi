@@ -1,11 +1,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""Pi runtime adapter, through Pi's public CLI, settings files and extension API only.
+"""oh-my-pi runtime adapter, through its public CLI, settings files and extension API only.
 
-Pi itself is never patched. The coordinator runs with two small extensions shipped here
-(pi_extensions/): coordinator-audit.ts records which model, effort and policy each request used,
-and coordinator-shell.mjs bounds its shell (no blocking sleeps, no filtered controller output,
-a hard time limit). Workers run plain Pi, plus SoL-Pi when it is enabled.
+oh-my-pi itself is never patched. The coordinator runs with two small extensions shipped here
+(omp_extensions/): coordinator-audit.ts records which model, effort and policy each request used,
+and coordinator-shell.mjs bounds its shell. Workers run omp with SoL-Pi v1 and Model Switch when enabled.
 """
 import json
 import os
@@ -15,21 +14,20 @@ from pathlib import Path
 from ..util import write_json
 from .base import TOKEN_ENV, Runtime, records
 
-EXTENSIONS = Path(__file__).with_name('pi_extensions')
+EXTENSIONS = Path(__file__).with_name('omp_extensions')
 COORDINATOR_TOOLS = ['read', 'bash', 'edit', 'write']
-# Pi's configuration directories (PI_CODING_AGENT_DIR) in the run: one without packages for the coordinator and the
-# readiness probes, one with SoL-Pi registered for the actors that load it. Nothing is written into a work line, so
-# a project's own .pi directory (tracked, or a symlink to somewhere else) is never touched.
-AGENT_DIR = 'pi-agent'
-SOL_PI_AGENT_DIR = 'pi-agent-sol-pi'
+# PI_CODING_AGENT_DIR is omp's supported agent-directory override. Keep all host state in the run,
+# never in a work line's .omp directory or in the user's own configuration.
+AGENT_DIR = 'omp-agent'
+SOL_PI_AGENT_DIR = 'omp-agent-sol-pi'
 
 
 def provider_name(model):
-    """Pi provider entry for a model: one per (provider, API), e.g. openai-responses, anthropic-messages."""
+    """omp provider entry for a model: one per (provider, API), e.g. openai-responses, anthropic-messages."""
     return model['provider'] + ('-messages' if model['api'] == 'anthropic-messages' else '-responses')
 
 
-def pi_model(model):
+def omp_model(model):
     entry = {'id': model['id'], 'name': model.get('name', model['key']), 'reasoning': bool(model.get('reasoning', True)),
              'input': model.get('input', ['text']), 'contextWindow': model['context_window'], 'maxTokens': model['max_output_tokens']}
     price = model.get('price')
@@ -42,24 +40,36 @@ def pi_model(model):
             cost['tiers'] = tiers
         entry['cost'] = cost
     if model.get('thinking_levels'):
-        # `false` in the config marks a level the model does not support (null for Pi).
         entry['thinkingLevelMap'] = {k: (None if v is False else v) for k, v in model['thinking_levels'].items()}
     if model.get('compat'):
         entry['compat'] = model['compat']
     return entry
 
 
-class Pi(Runtime):
-    name = 'pi'
+class Omp(Runtime):
+    name = 'omp'
 
     @property
     def executable(self):
-        return self.config['runtimes']['pi']['executable']
+        return self.config['runtimes']['omp']['executable']
 
     @property
     def sol_pi(self):
-        settings = self.config['runtimes']['pi']
+        settings = self.config['runtimes']['omp']
         return settings['sol_pi'] and bool(settings.get('sol_pi_path'))
+
+    @property
+    def sol_pi_path(self):
+        return self.config['runtimes']['omp'].get('sol_pi_path')
+
+    @property
+    def model_switch_entry(self):
+        if not self.sol_pi:
+            return None
+        entry = Path(self.sol_pi_path) / 'src' / 'model-switch' / 'omp' / 'omp-entry.ts'
+        if not entry.is_file():
+            raise RuntimeError(f'SoL-Pi Model Switch entrypoint is missing: {entry}')
+        return entry
 
     def version(self):
         try:
@@ -68,23 +78,22 @@ class Pi(Runtime):
             return None
 
     def sol_pi_commit(self):
-        path = self.config['runtimes']['pi'].get('sol_pi_path')
         if not self.sol_pi:
             return None
-        result = subprocess.run(['git', '-C', path, 'rev-parse', 'HEAD'], capture_output=True, text=True, timeout=30)
+        result = subprocess.run(['git', '-C', self.sol_pi_path, 'rev-parse', 'HEAD'], capture_output=True, text=True, timeout=30)
         return result.stdout.strip() or None
 
     # Setup ------------------------------------------------------------------------------------
 
     def models_file(self, base_urls=None):
-        """pi-agent/models.json for every model an actor of this run may call."""
+        """omp-agent/models.json for every model an actor of this run may call."""
         config = self.config
         keys = {config['worker']['model'], config['reducer']['model'], *config['team']['task_models']}
         if config['worker'].get('model_handoff'):
             keys.add(config['worker']['model_handoff']['to'])
             if config['worker']['model_handoff'].get('upgrade_to'):
                 keys.add(config['worker']['model_handoff']['upgrade_to'])
-        if config['coordinator']['runtime'] == 'pi':
+        if config['coordinator']['runtime'] == 'omp':
             keys.add(config['coordinator']['model'])
         providers = {}
         for key in sorted(keys):
@@ -95,7 +104,7 @@ class Pi(Runtime):
                 base = (base_urls or {}).get('gateway') or config['providers'][model['provider']]['base_url']
                 providers[name] = {'baseUrl': base.removesuffix('/v1') if messages else base, 'api': model['api'],
                                    'apiKey': '$' + TOKEN_ENV, 'authHeader': True, 'models': []}
-            providers[name]['models'].append(pi_model(model))
+            providers[name]['models'].append(omp_model(model))
         return {'providers': providers}
 
     def sol_pi_settings(self):
@@ -105,13 +114,33 @@ class Pi(Runtime):
                 'onlineContextCompact': True, 'cacheWriteReadRatio': 12.5}
 
     def prepare_agent_dir(self, root, name=AGENT_DIR):
-        """A Pi configuration directory of this run (PI_CODING_AGENT_DIR): settings and models."""
+        """An omp configuration directory of this run: legacy settings and model definitions."""
         agent_dir = Path(root) / name
-        write_json(agent_dir / 'settings.json', {'quietStartup': True, 'packages': [], 'transport': 'sse',
+        write_json(agent_dir / 'settings.json', {'quietStartup': True, 'transport': 'sse',
                                                  'defaultTools': ['read', 'bash', 'edit', 'write']})
         write_json(agent_dir / 'models.json', self.models_file())
         write_json(agent_dir / 'models-store.json', {})
         return agent_dir
+
+    @staticmethod
+    def linked_plugin(listed, path):
+        """The plugin-list record for this exact checkout, or None. Never trust console formatting."""
+        try:
+            plugins = json.loads(listed).get('npm', [])
+        except (AttributeError, ValueError):
+            return None
+        expected = Path(path).resolve()
+        for plugin in plugins:
+            try:
+                if Path(plugin.get('path', '')).resolve().samefile(expected):
+                    return plugin
+            except FileNotFoundError:
+                # A plugin-list symlink may point at this checkout; resolve it explicitly.
+                if Path(plugin.get('path', '')).resolve() == expected:
+                    return plugin
+            except (OSError, RuntimeError):
+                continue
+        return None
 
     def prepare(self, root):
         root = Path(root)
@@ -120,25 +149,20 @@ class Pi(Runtime):
         if self.sol_pi:
             agent_dir = self.prepare_agent_dir(root, SOL_PI_AGENT_DIR)
             env = self.sol_pi_environment(root, self.environment(root, dict(os.environ)))
-            path = self.config['runtimes']['pi']['sol_pi_path']
-            # An empty working directory: `pi install` without --local registers the package in agent_dir.
-            project = root / 'pi-project'
+            path = self.sol_pi_path
+            self.model_switch_entry
+            project = root / 'omp-project'
             project.mkdir(exist_ok=True)
-            result = subprocess.run([self.executable, 'install', path, '--approve'], cwd=project, env=env,
+            result = subprocess.run([self.executable, 'plugin', 'link', path], cwd=project, env=env,
                                     capture_output=True, text=True, timeout=180)
             if result.returncode:
-                raise RuntimeError('pi install of SoL-Pi failed: ' + (result.stderr or result.stdout)[-600:])
-            listed = subprocess.run([self.executable, 'list', '--approve'], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            if listed.returncode or path not in listed.stdout:
-                raise RuntimeError('pi list does not show SoL-Pi after installation')
-            # pi install records the package relative to agent_dir; an absolute path survives a moved run directory
-            # and the bubblewrap view of it.
-            settings_path = agent_dir / 'settings.json'
-            settings = json.loads(settings_path.read_text())
-            settings['packages'] = [str(Path(path).resolve())]
-            write_json(settings_path, settings)
+                raise RuntimeError('omp plugin link of SoL-Pi failed: ' + (result.stderr or result.stdout)[-600:])
+            listed = subprocess.run([self.executable, 'plugin', 'list', '--json'], cwd=project, env=env,
+                                    capture_output=True, text=True, timeout=60)
+            if listed.returncode or self.linked_plugin(listed.stdout, path) is None:
+                raise RuntimeError('omp plugin list --json does not show this SoL-Pi checkout after linking')
             write_json(agent_dir / 'sol-pi.json', self.sol_pi_settings())
-            receipt = {'sol_pi': True, 'path': path, 'commit': self.sol_pi_commit(), 'package_list': listed.stdout.strip()}
+            receipt = {'sol_pi': True, 'path': path, 'commit': self.sol_pi_commit(), 'plugin_list': json.loads(listed.stdout)}
             checker = Path(path) / 'scripts' / 'check-sol-pi-config.mjs'
             if checker.is_file():
                 check = subprocess.run(['node', str(checker), '--config', str(agent_dir / 'sol-pi.json'), '--require-all-enabled'],
@@ -146,7 +170,7 @@ class Pi(Runtime):
                 if check.returncode:
                     raise RuntimeError('SoL-Pi rejected its configuration: ' + (check.stderr or check.stdout)[-600:])
                 receipt['configuration_check'] = 'passed'
-        write_json(root / 'control' / 'pi-project.json', receipt)
+        write_json(root / 'control' / 'omp-project.json', receipt)
         return receipt
 
     def bind_gateway(self, root, url):
@@ -172,18 +196,21 @@ class Pi(Runtime):
         return provider_name(model), model['id']
 
     def skill_args(self, root):
-        args = ['--no-skills']
-        for skill in self.config['task'].get('skills', []):
-            args += ['--skill', str(Path(root) / 'resources' / Path(skill).name / 'SKILL.md')]
-        return args
+        skills = self.config['task'].get('skills', [])
+        names = ','.join(Path(skill).name for skill in skills)
+        return ['--skills', names] if names else ['--no-skills']
+
+    def model_switch_args(self):
+        entry = self.model_switch_entry
+        return ['--extension', str(entry)] if entry else []
 
     def coordinator_command(self, root, session, prompt, resume_id=None):
         root = Path(root)
         provider, model = self._model(self.config['coordinator']['model'])
-        args = [self.executable, '--offline', '--approve', '--provider', provider, '--model', model,
+        args = [self.executable, '--offline', '--auto-approve', '--provider', provider, '--model', model,
                 '--thinking', self.config['coordinator']['thinking'],
-                '--no-extensions', '--extension', str(root / 'harness' / 'sol_pi_swarm' / 'runtime' / 'pi_extensions' / 'coordinator-audit.ts'),
-                *self.skill_args(root), '--no-prompt-templates', '--no-context-files',
+                '--no-extensions', '--extension', str(root / 'harness' / 'sol_pi_swarm' / 'runtime' / 'omp_extensions' / 'coordinator-audit.ts'),
+                *self.skill_args(root), '--no-context-files',
                 '--tools', ','.join(COORDINATOR_TOOLS), '--append-system-prompt', str(root / 'control' / 'coordinator-policy.md'),
                 '--session', str(session), '--mode', 'json', '--print']
         return args, prompt
@@ -192,27 +219,25 @@ class Pi(Runtime):
         """Single mode: one agent that works like a worker (SoL-Pi included) and holds the controller."""
         root = Path(root)
         provider, model = self._model(self.config['coordinator']['model'])
-        args = [self.executable, '--offline', '--approve', '--provider', provider, '--model', model,
-                '--thinking', self.config['coordinator']['thinking'], *self.skill_args(root), '--no-prompt-templates', '--no-context-files',
+        args = [self.executable, '--offline', '--auto-approve', '--provider', provider, '--model', model,
+                '--thinking', self.config['coordinator']['thinking'], *self.model_switch_args(), *self.skill_args(root), '--no-context-files',
                 '--append-system-prompt', str(root / 'control' / 'coordinator-policy.md'),
                 '--session', str(session), '--mode', 'json', '--print']
         return args, prompt
 
     def worker_command(self, root, session, prompt, model, thinking, tools=None):
         provider, model_id = self._model(model)
-        # worker.model_handoff: the extension switches this session to the cheaper model when the supervisor orders it.
-        extensions = Path(root) / 'harness' / 'sol_pi_swarm' / 'runtime' / 'pi_extensions'
+        extensions = Path(root) / 'harness' / 'sol_pi_swarm' / 'runtime' / 'omp_extensions'
         handoff = ['--extension', str(extensions / 'worker-handoff.mjs')] if self.config['worker'].get('model_handoff') else []
-        # team.push_updates: teammates' updates reach the worker between steps (sol_pi_swarm/inbox.py).
         inbox = ['--extension', str(extensions / 'worker-inbox.mjs')] if self.config['team'].get('push_updates', True) else []
-        return [self.executable, '--offline', '--approve', '--provider', provider, '--model', model_id, '--thinking', thinking,
-                *handoff, *inbox, *self.skill_args(root), '--no-prompt-templates', '--no-context-files', '--session', str(session),
+        return [self.executable, '--offline', '--auto-approve', '--provider', provider, '--model', model_id, '--thinking', thinking,
+                *self.model_switch_args(), *handoff, *inbox, *self.skill_args(root), '--no-context-files', '--session', str(session),
                 *(['--tools', ','.join(tools)] if tools else []), '--mode', 'json', '--print', prompt]
 
     def probe_command(self, root, session, model, thinking, prompt):
         provider, model_id = self._model(model)
-        return [self.executable, '--offline', '--approve', '--provider', provider, '--model', model_id, '--thinking', thinking,
-                '--no-skills', '--no-prompt-templates', '--no-context-files', '--no-tools', '--no-extensions',
+        return [self.executable, '--offline', '--auto-approve', '--provider', provider, '--model', model_id, '--thinking', thinking,
+                '--no-skills', '--no-context-files', '--no-tools', '--no-extensions',
                 '--session', str(session), '--mode', 'json', '--print', prompt]
 
     # Event stream -----------------------------------------------------------------------------
@@ -237,7 +262,6 @@ class Pi(Runtime):
         return str(message.get('errorMessage') or '')
 
     def marker(self, line):
-        # Match the event type only: tool output and model text can contain these words.
         kind = line[:48]
         if kind.startswith(b'{"type":"tool_execution_start"'):
             return 'tool_start'
@@ -269,7 +293,7 @@ class Pi(Runtime):
 
     @staticmethod
     def session_audit(path):
-        """Models, thinking levels and coordinator receipts recorded in a Pi session file."""
+        """Models, thinking levels and coordinator receipts recorded in an omp session file."""
         rows = records(path)
         return {'session_ids': [r['id'] for r in rows if r.get('type') == 'session'],
                 'models': sorted({r['message'].get('model') for r in rows if r.get('type') == 'message' and r.get('message', {}).get('role') == 'assistant'} - {None}),
@@ -280,4 +304,4 @@ class Pi(Runtime):
 
 
 def models_json(config, url=None):
-    return json.dumps(Pi(config).models_file({'gateway': url} if url else None), indent=2)
+    return json.dumps(Omp(config).models_file({'gateway': url} if url else None), indent=2)

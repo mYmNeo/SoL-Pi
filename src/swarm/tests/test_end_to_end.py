@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """End to end without real models: setup, readiness probes, supervisor, gateway, scoring, audit, export.
 
-tests/fake_pi.py stands in for Pi and runs scripted controller commands; a local HTTP server stands
+tests/fake_omp.py stands in for omp and runs scripted controller commands; a local HTTP server stands
 in for the model provider. Each scenario runs the real supervisor for about 40 seconds.
 """
 import json
@@ -22,7 +22,7 @@ from sol_pi_swarm.setup import prepare, record_baseline
 from sol_pi_swarm.supervisor import Supervisor
 from sol_pi_swarm.util import read_json
 
-FAKE_PI = Path(__file__).with_name('fake_pi.py')
+FAKE_OMP = Path(__file__).with_name('fake_omp.py')
 DECISION = '{"handoff": false, "phase": "check", "reason": "fake provider"}'
 GIT = ['git', '-c', 'user.name=Test', '-c', 'user.email=test@localhost', '-c', 'commit.gpgsign=false']
 
@@ -42,7 +42,7 @@ class FakeProvider:
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 auth = self.headers.get('Authorization') or ('x-api-key ' + self.headers['x-api-key'] if self.headers.get('x-api-key') else None)
                 provider.requests.append({'path': self.path, 'auth': auth, 'model': body.get('model'), 'body': body})
-                # The text is a judge decision so that the readiness probe of the handoff judge passes; fake Pi ignores it.
+                # The text is a judge decision so that the readiness probe of the handoff judge passes; fake omp ignores it.
                 if self.path.endswith('/messages'):
                     payload = {'content': [{'type': 'text', 'text': DECISION}],
                                'usage': {'input_tokens': 80, 'output_tokens': 5, 'cache_read_input_tokens': 10, 'cache_creation_input_tokens': 0}}
@@ -81,14 +81,14 @@ class EndToEnd(unittest.TestCase):
             # Both default providers point at the fake one; each keeps its own auth style.
             'providers': {'openai': {'base_url': self.provider.url, 'key_file': str(key)},
                           'anthropic': {'base_url': self.provider.url, 'key_file': str(key)}},
-            'runtime': {'pi': {'executable': str(FAKE_PI), 'sol_pi': False}},
+            'runtime': {'omp': {'executable': str(FAKE_OMP), 'sol_pi': False}},
             'dashboard': {'port': 0},
             'team': {'max_workers': 2, 'max_concurrent': 2},
             'task': {'time_limit': 40},
         }
         self.environ = dict(os.environ)
         os.environ['SOL_PI_SWARM_CONFIG'] = str(self.base / 'no-user-config.toml')
-        FAKE_PI.chmod(0o755)
+        FAKE_OMP.chmod(0o755)
 
     def tearDown(self):
         os.environ.clear()
@@ -108,7 +108,7 @@ class EndToEnd(unittest.TestCase):
 
     def run_swarm(self, project, statement, project_config, script):
         (self.base / 'script.json').write_text(json.dumps(script))
-        os.environ['FAKE_PI_SCRIPT'] = str(self.base / 'script.json')
+        os.environ['FAKE_OMP_SCRIPT'] = str(self.base / 'script.json')
         root = prepare(project, statement, project_config, self.overrides, runs_dir=self.base / 'runs')
         config = json.loads((root / 'run.json').read_text())
         probes = doctor.probe_models(root, config)

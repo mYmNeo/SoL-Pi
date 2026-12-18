@@ -14,6 +14,18 @@ import { createActionFusionExtension, type ActionFusionOptions } from "../src/so
 
 const tempDirs: string[] = [];
 
+/** Pin this file's host calls without leaking the mode into other test modules. */
+async function withHashlineMode<T>(run: () => Promise<T>): Promise<T> {
+	const previous = process.env.PI_EDIT_VARIANT;
+	process.env.PI_EDIT_VARIANT = "hashline";
+	try {
+		return await run();
+	} finally {
+		if (previous === undefined) delete process.env.PI_EDIT_VARIANT;
+		else process.env.PI_EDIT_VARIANT = previous;
+	}
+}
+
 async function createTempDir(): Promise<string> {
 	const dir = await mkdtemp(join(tmpdir(), "action-fusion-paths-"));
 	tempDirs.push(dir);
@@ -61,29 +73,19 @@ function declaredProperties(tool: ToolDefinition): Record<string, unknown> {
 	return builder.toJsonSchema().properties ?? {};
 }
 
-/**
- * The current snapshot tag the host's built-in edit requires. The tag is minted
- * per session by the host's own store, so it must come from a real read rather
- * than being invented.
- */
+/** Mint the real host snapshot tag needed by the pinned hashline edit mode. */
 async function snapshotTag(cwd: string, target: string): Promise<string> {
-	const read = createReadToolDefinition(cwd);
-	const result = await read.execute("tag-read", { path: target } as never, undefined, undefined, context(cwd));
-	const text = result.content
-		.filter((block) => block.type === "text")
-		.map((block) => block.text)
-		.join("\n");
-	const tag = /^\[[^\]\r\n]+#([0-9A-Fa-f]{4})\]/mu.exec(text)?.[1];
-	if (!tag) throw new Error(`read produced no hashline tag for ${target}`);
-	return tag;
+	return withHashlineMode(async () => {
+		const read = createReadToolDefinition(cwd);
+		const result = await read.execute("tag-read", { path: target } as never, undefined, undefined, context(cwd));
+		const text = result.content.filter((block) => block.type === "text").map((block) => block.text).join("\n");
+		const tag = /^\[[^\]\r\n]+#([0-9A-Fa-f]{4})\]/mu.exec(text)?.[1];
+		if (!tag) throw new Error(`read produced no hashline tag for ${target}`);
+		return tag;
+	});
 }
 
-/**
- * Build mutation arguments from the fused tool's own declared schema: omp's
- * built-in `edit` is hashline-shaped (`input`), while `write` takes
- * `path`/`content`. `escapedPath` is the spelling the model used, so an
- * escaped form reaches the tool exactly as a model would send it.
- */
+/** Preserve the original escaped-path fixture; hashline headers own the bracket escape. */
 async function mutationArgs(
 	tool: ToolDefinition,
 	cwd: string,
@@ -196,7 +198,7 @@ describe("Action Fusion file URL paths", () => {
 			...(await mutationArgs(tool, cwd, target, escaped, "after\n")),
 			then_run: { command: "check target" },
 		};
-		const result = await tool.execute("file-url", input, undefined, undefined, context(cwd));
+		const result = await withHashlineMode(() => tool.execute("file-url", input, undefined, undefined, context(cwd)));
 		expect(commands).toEqual(["check target"]);
 		expect(result.content).toContainEqual({
 			type: "text",
@@ -224,7 +226,7 @@ describe("Action Fusion file URL paths", () => {
 			...(await mutationArgs(tool, cwd, target, escaped, "after\n")),
 			then_run: { command: "check target" },
 		};
-		const result = await tool.execute("unicode-space", input, undefined, undefined, context(cwd));
+		const result = await withHashlineMode(() => tool.execute("unicode-space", input, undefined, undefined, context(cwd)));
 		expect(commands).toEqual(["check target"]);
 		expect(result.content).toContainEqual({
 			type: "text",

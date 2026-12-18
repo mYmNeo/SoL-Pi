@@ -23,7 +23,7 @@ class AnsweredReady(unittest.TestCase):
 
 
 class ProbeStdin(unittest.TestCase):
-    """Pi reads a non-terminal stdin to its end before it starts, so a probe must not inherit an open one."""
+    """omp reads a non-terminal stdin to its end before it starts, so a probe must not inherit an open one."""
 
     def test_pi_probes_get_an_empty_stdin(self):
         seen = {}
@@ -33,19 +33,19 @@ class ProbeStdin(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, '', '')
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(doctor.subprocess, 'run', fake_run):
             config = helpers.resolve(Path(tmp))
-            pi = SimpleNamespace(probe_command=lambda *args: ['pi'])
-            doctor.probe_one(Path(tmp), config, Path(tmp), pi, {}, 'p', 'worker', 'pi', 'sol', 'xhigh', 5)
+            omp = SimpleNamespace(probe_command=lambda *args: ['omp'])
+            doctor.probe_one(Path(tmp), config, Path(tmp), omp, {}, 'p', 'worker', 'omp', 'sol', 'xhigh', 5)
         self.assertIs(seen.get('stdin'), subprocess.DEVNULL)
         self.assertNotIn('input', seen)
 
 
 class NodeMinimum(unittest.TestCase):
-    """Pi 1.3.0 declares node >= 22.19.0, so the minor version counts too."""
+    """Repository scripts require Node >= 22.19.0, so the minor version counts too."""
 
     def node_ok(self, node_version):
-        config = {'runtimes': {'pi': {'executable': 'pi', 'sol_pi': False}},
-                  'coordinator': {'runtime': 'pi'}, 'isolation': {'mode': 'none'}}
-        versions = {'node': node_version, 'git': 'git version 2.45.0', 'pi': '1.3.0'}
+        config = {'runtimes': {'omp': {'executable': 'omp', 'sol_pi': False}},
+                  'coordinator': {'runtime': 'omp'}, 'isolation': {'mode': 'none'}}
+        versions = {'node': node_version, 'git': 'git version 2.45.0', 'omp': '19.8.0', 'bun': '1.4.4'}
         with mock.patch.object(doctor, '_version', lambda command: versions.get(command[0])), \
                 mock.patch.object(doctor, 'used_providers', lambda config: []):
             checks = {name: ok for name, ok, _ in doctor.tool_checks(config)}

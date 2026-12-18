@@ -79,7 +79,7 @@ class Defaults(OfficialCase):
 
 
 class AgentCalls(OfficialCase):
-    """What Pi sends through the gateway reaches each API in its own format and is priced from official usage."""
+    """What omp sends through the gateway reaches each API in its own format and is priced from official usage."""
 
     def test_streamed_messages_call_with_one_hour_cache(self):
         token = self.gateway.ledger.identity('probe', 'probe')
@@ -260,7 +260,7 @@ class DoctorTargets(unittest.TestCase):
         self.assertNotIn('handoff model', targets)   # escalation only: `to` is never called
         self.assertNotIn('luna', doctor.used_models(config))
         self.assertIn('mid', doctor.used_models(config))      # the escalation model is still key-checked
-        # A model the coordinator reaches through Codex is still probed through Pi.
+        # A model the coordinator reaches through Codex is still probed through omp.
         config['coordinator'].update(runtime='codex', model='mid')
         self.assertIn('handoff upgrade model', {t[0] for t in doctor.probe_targets(config)})
         with tempfile.TemporaryDirectory() as tmp:

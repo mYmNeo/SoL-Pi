@@ -13,7 +13,7 @@ from concurrent.futures import wait
 from datetime import datetime, timezone
 from pathlib import Path
 
-from helpers import MID, RunCase, load_config, make_run, resolve
+from helpers import MID, RunCase, isolate_sol_pi, load_config, make_run, resolve
 
 from sol_pi_swarm import audit
 from sol_pi_swarm import config as swarm_config
@@ -22,7 +22,7 @@ from sol_pi_swarm.gateway import AdmissionError, Ledger
 from sol_pi_swarm.model_handoff import (STEP_LIMIT, ModelHandoff, escalation_signal, parse_decision, render_trajectory, response_text,
                                        session_entries)
 from sol_pi_swarm.run import Run
-from sol_pi_swarm.runtime.pi import Pi as PiRuntime
+from sol_pi_swarm.runtime.omp import Omp as OmpRuntime
 from sol_pi_swarm.util import write_json
 
 HANDOFF = {'worker': {'model_handoff': {'enabled': True}}}
@@ -69,14 +69,33 @@ class Config(unittest.TestCase):
                     resolve(self.project, {'worker': {'model_handoff': {'enabled': True, **settings}}})
 
     def test_pi_runtime_loads_the_extension_and_the_target_model(self):
-        config = resolve(self.project, HANDOFF)
-        runtime = PiRuntime(config)
+        config = isolate_sol_pi(resolve(self.project, HANDOFF))
+        runtime = OmpRuntime(config)
         ids = {m['id'] for p in runtime.models_file()['providers'].values() for m in p['models']}
         self.assertIn(config['models']['luna']['id'], ids)
         args = runtime.worker_command(Path('/run'), Path('/run/sessions/w00.jsonl'), 'go', 'sol', 'xhigh')
-        self.assertIn('/run/harness/sol_pi_swarm/runtime/pi_extensions/worker-handoff.mjs', args)
-        plain = PiRuntime(resolve(self.project)).worker_command(Path('/run'), Path('/run/sessions/w00.jsonl'), 'go', 'sol', 'xhigh')
+        self.assertIn('/run/harness/sol_pi_swarm/runtime/omp_extensions/worker-handoff.mjs', args)
+        self.assertIn('--auto-approve', args)
+        self.assertNotIn('--approve', args)
+        self.assertNotIn('--no-prompt-templates', args)
+        plain = OmpRuntime(isolate_sol_pi(resolve(self.project))).worker_command(Path('/run'), Path('/run/sessions/w00.jsonl'), 'go', 'sol', 'xhigh')
         self.assertFalse(any('worker-handoff' in a for a in plain))
+
+
+class OmpCommands(unittest.TestCase):
+    def test_workers_load_model_switch_and_staged_skills_through_omp_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            config = isolate_sol_pi(resolve(project))
+            config['task']['skills'] = ['demo']
+            entry = config['runtimes']['omp']['sol_pi_path'] + '/src/model-switch/omp/omp-entry.ts'
+            args = OmpRuntime(config).worker_command(Path('/run'), Path('/run/sessions/w00.jsonl'), 'go', 'sol', 'xhigh')
+            self.assertIn(str(entry), args)
+            self.assertEqual(args[args.index('--skills') + 1], 'demo')
+            self.assertNotIn('--skill', args)
+            coordinator, _ = OmpRuntime(config).coordinator_command(Path('/run'), Path('/run/sessions/main.jsonl'), 'go')
+            self.assertNotIn(str(entry), coordinator)
+            self.assertNotIn('--no-prompt-templates', coordinator)
 
 
 class JudgeView(unittest.TestCase):
