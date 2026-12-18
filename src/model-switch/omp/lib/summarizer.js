@@ -5,6 +5,7 @@
 
 // Resolve hand-off, judge and summary models and make provider-neutral nested calls.
 import { CACHE_TTL_MS } from "./policy.js";
+import { overrideFor } from "./config.js";
 
 const price = (m) => (Number(m?.cost?.input) || 0) + (Number(m?.cost?.output) || 0);
 const PAIRS = { "gpt-6.1-sol": "gpt-6-luna", "gpt-6.2-sol": "gpt-6-luna", "claude-opus-5-5": "claude-haiku-5-5" };
@@ -21,13 +22,16 @@ function cheapest(ctx, want, sameApi) {
   const known = pair && candidates.find((m) => sameApi ? modelName(m) === pair : Object.values(PAIRS).includes(modelName(m)));
   return known || candidates[0] || null;
 }
-export const resolveCheapModel = (ctx, env = process.env) => cheapest(ctx, env.SOLPI_SUMMARY_MODEL, true);
-export function resolveHandoffModel(ctx, env = process.env) {
-  const target = cheapest(ctx, env.SOLPI_HANDOFF_MODEL, true), main = ctx?.model;
-  if (target && env.SOLPI_HANDOFF_MODEL && (!ctx.modelRegistry.getAvailable?.().some(m => m.provider === target.provider && m.id === target.id) || ctx.modelRegistry.hasConfiguredAuth?.(target) !== true)) return null;
+export const resolveCheapModel = (ctx, env = process.env, config = null) =>
+  cheapest(ctx, overrideFor(env, "SOLPI_SUMMARY_MODEL", config, "summaryModel"), true);
+export function resolveHandoffModel(ctx, env = process.env, config = null) {
+  const want = overrideFor(env, "SOLPI_HANDOFF_MODEL", config, "handoffModel");
+  const target = cheapest(ctx, want, true), main = ctx?.model;
+  if (target && want && (!ctx.modelRegistry.getAvailable?.().some(m => m.provider === target.provider && m.id === target.id) || ctx.modelRegistry.hasConfiguredAuth?.(target) !== true)) return null;
   return target && target.api === main.api && (target.id !== main.id || target.provider !== main.provider) ? target : null;
 }
-export const resolveJudgeModel = (ctx, env = process.env) => cheapest(ctx, env.SOLPI_JUDGE_MODEL, false);
+export const resolveJudgeModel = (ctx, env = process.env, config = null) =>
+  cheapest(ctx, overrideFor(env, "SOLPI_JUDGE_MODEL", config, "judgeModel"), false);
 
 // A rate limit, overload or server error is retried with back-off (5 s doubling) within one prompt-cache lifetime, the
 // window in which the summary is worth having; it bills nothing. Any other failure is final.

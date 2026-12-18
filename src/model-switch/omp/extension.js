@@ -10,6 +10,7 @@ import { savingsOf } from "./lib/savings.js";
 import { backgroundJobs } from "./lib/jobs.js";
 import { handoffsOf, modelRef, sameModel, entryKey, assistantEntryLookup } from "./lib/session.js";
 import { resolveCheapModel, resolveHandoffModel, resolveJudgeModel, callCheap, parseReply } from "./lib/summarizer.js";
+import { loadModelSwitchConfig, selectedOverride, overrideFor } from "./lib/config.js";
 import {
   obj, tok, tsOf, textOf, pricesOf, prefixOf, carryUsd, runStats, requestUsd, fileKeepMaxChars, retouchShare, keptUse, rereadsPerCut, scanEvents,
   failureLedger, recentResults, tailOf, estTokens, editedFiles, turnSpan, labeledTranscript, recentImages, hasImage,
@@ -138,13 +139,29 @@ export function createController(pi, opts = {}) {
   const gpu = opts.gpu ?? hasGpu(), measured = () => gpu || !!s.sawImage;
   const version = () => "sol-pi-v2";
   const warned = new Set();
+  let loadedConfig, configReady = false;
+  function configFor(ctx) {
+    if (configReady) return loadedConfig;
+    configReady = true;
+    if (typeof opts.loadConfig !== "function") return (loadedConfig = opts.config ?? null);
+    try { return (loadedConfig = opts.loadConfig(ctx)); }
+    catch (e) {
+      loadedConfig = null;
+      warnOnce(ctx, "model-config", `SoL-Pi config could not be loaded: ${String(e?.message ?? e).slice(0, 200)}`);
+      return null;
+    }
+  }
   const owner = ctx => s.main ? { model: s.main, modelRegistry: ctx.modelRegistry } : ctx;
   function configure(ctx) {
     s.api ??= ctx?.model?.api;
-    for (const [role, resolve] of [["HANDOFF", resolveHandoffModel], ["JUDGE", resolveJudgeModel], ["SUMMARY", resolveCheapModel]]) {
-      const variable = `SOLPI_${role}_MODEL`, model = process.env[variable], key = `${variable}=${model}`;
-      if (!model || !ctx?.modelRegistry || warned.has(key) || resolve(owner(ctx))) continue;
-      warned.add(key);
+    const config = configFor(ctx);
+    for (const [role, resolve, key] of [["HANDOFF", resolveHandoffModel, "handoffModel"], ["JUDGE", resolveJudgeModel, "judgeModel"], ["SUMMARY", resolveCheapModel, "summaryModel"]]) {
+      const envName = `SOLPI_${role}_MODEL`;
+      const { model, variable } = selectedOverride(process.env, envName, config, key);
+      if (!model || !ctx?.modelRegistry) continue;
+      const warnKey = `${variable}=${model}`;
+      if (warned.has(warnKey) || resolve(owner(ctx), process.env, config)) continue;
+      warned.add(warnKey);
       log({ kind: "decision", mechanism: "model-override", variable, model, error: "model_not_found" });
       if (ctx.mode === "tui") ctx.ui.notify(`SoL-Pi · ${variable}=${model} did not resolve; this role behaves as if no cheaper model is available.`, "warning");
     }
@@ -413,8 +430,9 @@ export function createController(pi, opts = {}) {
       if (!Array.isArray(ents) || event.outcome !== "completed") return undefined;
       restore(ctx);
       const P = pricesOf(ctx?.model?.cost);
-      const cheap = P.read > 0 ? resolveCheapModel(owner(ctx)) : null;
-      if (!cheap || (!process.env.SOLPI_SUMMARY_MODEL && sameModel(cheap, ctx.model))) return undefined;
+      const config = configFor(ctx);
+      const cheap = P.read > 0 ? resolveCheapModel(owner(ctx), process.env, config) : null;
+      if (!cheap || (!overrideFor(process.env, "SOLPI_SUMMARY_MODEL", config, "summaryModel") && sameModel(cheap, ctx.model))) return undefined;
       const at = new Map((ctx?.sessionManager?.getBranch?.() ?? []).filter((e) => e?.type === "message").map((e, i) => [e.id, i]));
       const flat = [];
       for (const pe of ents) for (const m of pe?.messages ?? []) if (obj(m)) flat.push({ id: pe.sourceEntry?.id, entry: pe.sourceEntry, m, at: at.get(pe.sourceEntry?.id) ?? Infinity });
@@ -438,7 +456,7 @@ export function createController(pi, opts = {}) {
     try {
       const prep = event?.preparation;
       // On the cheapest model of its API (after a hand-off) that model writes the summary itself.
-      const cheap = prep?.firstKeptEntryId ? (resolveCheapModel(owner(ctx)) ?? ctx?.model) : null;
+      const cheap = prep?.firstKeptEntryId ? (resolveCheapModel(owner(ctx), process.env, configFor(ctx)) ?? ctx?.model) : null;
       if (!cheap) return undefined;
       const branch = branchOf(ctx);
       const prevOwn = [...(ctx?.sessionManager?.getBranch?.() ?? [])].reverse().find((e) => e?.type === "compaction")?.details?.solpi?.summary;
@@ -481,8 +499,9 @@ export function createController(pi, opts = {}) {
     const back = !!s.main, key = back ? HANDBACK : HANDOFF;
     const n = back ? (s.backCalls = (s.backCalls ?? 0) + 1) : (s.calls = (s.calls ?? 0) + 1), last = back ? s.backJudgedAt : s.judgedAt;
     if (s.judging === s.epoch || s.want || n < JUDGE_FIRST || (last != null && n - last < JUDGE_EVERY)) return;
-    if (!back && !resolveHandoffModel(ctx)) return;
-    const judge = resolveJudgeModel(owner(ctx));
+    const config = configFor(ctx);
+    if (!back && !resolveHandoffModel(ctx, process.env, config)) return;
+    const judge = resolveJudgeModel(owner(ctx), process.env, config);
     if (!judge) return;
     const task = branchOf(ctx).find((x) => x.m.role === "user" && textOf(x.m))?.m;
     const msgs = [];
@@ -546,7 +565,7 @@ export function createController(pi, opts = {}) {
     if (!s.main) s.strongLevel = pi.getThinkingLevel?.() ?? s.strongLevel;
     if (want === HANDOFF && !s.main) {
       s.want = null;
-      const cheap = resolveHandoffModel(ctx), main = ctx.model;
+      const cheap = resolveHandoffModel(ctx, process.env, configFor(ctx)), main = ctx.model;
       if (cheap) await moveTo(ctx, cheap, HANDOFF, main);
       return undefined;
     }
@@ -661,7 +680,7 @@ export function createController(pi, opts = {}) {
   }
   const jobs = backgroundJobs(log, now, (model) => opts.yieldMs ?? yieldMsFor(model, gpu), yieldText, opts.liveJobs, warnOnce);
   const yieldingBash = jobs.execute, backgroundNotices = jobs.notices;
-  return { state: s, gpu, noteImages, maybeJudge, switchAtTurnEnd, cheapNote, handBackView, onAgentEnd, yieldingBash, backgroundNotices, jobs, onTurnEnd, onBeforeCompact, configure, restoreHandoff, restoreCadence, modelSelected, status, warnOnce, close: () => { s.closed = true; s.epoch++; } };
+  return { state: s, gpu, noteImages, maybeJudge, switchAtTurnEnd, cheapNote, handBackView, onAgentEnd, yieldingBash, backgroundNotices, jobs, onTurnEnd, onBeforeCompact, configure, restoreHandoff, restoreCadence, modelSelected, status, warnOnce, configFor, close: () => { s.closed = true; s.epoch++; } };
 }
 
 /** Register omp's bash wrapper only for Claude; GPT keeps omp's built-in definition. */
@@ -725,5 +744,8 @@ export default async function install(pi, lookup) {
     const settings = mod.SettingsManager?.create(cwd);
     return { shellCommandPrefix: settings?.getShellCommandPrefix() };
   };
-  return installWith(pi, mod.createBashToolDefinition ?? null, { shellSettings });
+  const loadConfig = typeof mod.getAgentDir === "function"
+    ? ctx => loadModelSwitchConfig(ctx?.cwd, mod.getAgentDir(), mod.CONFIG_DIR_NAME ?? ".omp", true)
+    : undefined;
+  return installWith(pi, mod.createBashToolDefinition ?? null, { shellSettings, ...(loadConfig ? { loadConfig } : {}) });
 }

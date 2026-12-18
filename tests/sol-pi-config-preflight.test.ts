@@ -130,6 +130,33 @@ describe("SoL-Pi configuration preflight", () => {
 		}
 	});
 
+	it("accepts explicit null and trimmed Model Switch model keys", () => {
+		const result = run(
+			writeConfig({
+				...ALL_ENABLED,
+				handoffModel: null,
+				judgeModel: `  ${DEFAULT_EPR_PROVIDER}/${DEFAULT_EPR_MODEL}\t`,
+				summaryModel: null,
+			}),
+		);
+		expect(result.status).toBe(0);
+		expect(JSON.parse(result.stdout).effective_config).toMatchObject({
+			handoffModel: null,
+			judgeModel: `${DEFAULT_EPR_PROVIDER}/${DEFAULT_EPR_MODEL}`,
+			summaryModel: null,
+		});
+	});
+
+	it.each([
+		["handoffModel", ""],
+		["judgeModel", 12],
+		["summaryModel", false],
+	] as const)("rejects an invalid Model Switch model key: %s=%j", (key, value) => {
+		const result = run(writeConfig({ ...ALL_ENABLED, [key]: value }));
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain(`${key} must be a non-empty string or null`);
+	});
+
 	it("accepts a valid partially enabled config when all-enabled mode is not requested", () => {
 		const result = run(writeConfig({ version: 1, actionFusion: true }), false);
 		expect(result.status).toBe(0);

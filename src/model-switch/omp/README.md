@@ -73,15 +73,33 @@ omp --provider anthropic --model claude-opus-5-5 --thinking high
 
 These provider names and model ids were checked against the measured upstream Pi catalog. SoL-Pi uses omp's model registry for every nested call; it does not read credential files or configure provider URLs. For non-interactive use, provide a prompt and close stdin as appropriate for omp's mode.
 
-## Model choices and environment variables
+## Model choices, config file and environment variables
 
-Explicit environment overrides come first. Values are `provider/model-id`. An override that does not resolve writes a `model-override` session entry and a warning in the TUI, once per variable/value per session controller. That role behaves exactly as when no cheaper model exists: an invalid hand-off override prevents hand-off, an invalid judge override prevents judging, and an invalid summary override disables priced compaction while omp’s own compaction uses the current model to write its summary. No alternative cheaper model is selected for that role.
+Each of the three role models can be set in the environment or in an optional JSON config file. Environment variables win over the config file. Values are `provider/model-id`. An override that does not resolve writes a `model-override` session entry and a warning in the TUI, once per variable/value per session controller. That role behaves exactly as when no cheaper model exists: an invalid hand-off override prevents hand-off, an invalid judge override prevents judging, and an invalid summary override disables priced compaction while omp’s own compaction uses the current model to write its summary. No alternative cheaper model is selected for that role.
+
+Environment variables (highest priority):
 
 | Variable | Purpose |
 |---|---|
 | `SOLPI_HANDOFF_MODEL` | Model that takes over routine work. An explicit target must be available, have configured auth, use the same API and differ from the strong model. Otherwise SoL-Pi warns and skips the forward judge. |
 | `SOLPI_JUDGE_MODEL` | Model judging both hand-off and return. It may use another API or provider. |
 | `SOLPI_SUMMARY_MODEL` | Writer for compaction summaries, including during a stint. The default pair is resolved from the stint's strong model. Hand-back notes use the cheap model recorded for that stint, not this override. |
+
+Config file (`sol-pi.json`): the model keys live in the same `sol-pi.json` used by SoL-Pi v1. The project file replaces the global file, and an omitted key leaves that role on its automatic choice. The same pair rules apply as for an environment override.
+
+1. `<working-directory>/.omp/sol-pi.json`
+2. `<omp agent directory>/sol-pi.json` (`getAgentDir()`, usually `~/.omp/agent`)
+
+```json
+{
+  "version": 1,
+  "handoffModel": "openai/gpt-6-luna",
+  "judgeModel": "anthropic/claude-haiku-5-5",
+  "summaryModel": "openai/gpt-6-luna"
+}
+```
+
+`version` is required and must be `1`. The three model fields are optional `provider/model-id` strings; an empty or non-string value, an unknown key, or malformed JSON fails config loading and writes a `model-config` warning and session entry, leaving all three roles on their automatic choices. The config file is read once per session controller.
 
 Without an override, the known pairs are:
 

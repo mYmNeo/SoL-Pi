@@ -16,7 +16,8 @@ const DEFAULT_CACHE_WRITE_READ_RATIO = 12.5;
 const DEFAULT_EPR_REDUCER_PROVIDER = ["openai", "codex"].join("-");
 const DEFAULT_EPR_REDUCER_MODEL = ["gpt-5.6", "luna"].join("-");
 const STRING_KEYS = ["evidencePreservingReducerModel", "evidencePreservingReducerProvider"];
-const CONFIG_KEYS = new Set(["version", ...FEATURE_KEYS, ...STRING_KEYS, "cacheWriteReadRatio"]);
+const MODEL_KEYS = ["handoffModel", "judgeModel", "summaryModel"];
+const CONFIG_KEYS = new Set(["version", ...FEATURE_KEYS, ...STRING_KEYS, ...MODEL_KEYS, "cacheWriteReadRatio"]);
 
 function fail(message) {
 	throw new Error(message);
@@ -95,6 +96,9 @@ function validateConfig(value, requireAllEnabled) {
 		"evidencePreservingReducerProvider",
 		DEFAULT_EPR_REDUCER_PROVIDER,
 	);
+	for (const key of MODEL_KEYS) {
+		effective[key] = optionalStringConfigValue(value, key);
+	}
 
 	return {
 		ok: true,
@@ -106,6 +110,13 @@ function validateConfig(value, requireAllEnabled) {
 function stringConfigValue(value, key, defaultValue) {
 	const configured = Object.hasOwn(value, key) ? value[key] : defaultValue;
 	if (typeof configured !== "string" || configured.trim().length === 0) fail(`${key} must be a non-empty string`);
+	return configured.trim();
+}
+
+function optionalStringConfigValue(value, key) {
+	if (!Object.hasOwn(value, key) || value[key] === null) return null;
+	const configured = value[key];
+	if (typeof configured !== "string" || configured.trim().length === 0) fail(`${key} must be a non-empty string or null`);
 	return configured.trim();
 }
 

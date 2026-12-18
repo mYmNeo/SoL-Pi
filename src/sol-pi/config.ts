@@ -23,6 +23,9 @@ export interface SolPiConfig {
 	readonly evidencePreservingReducerProvider: string;
 	readonly onlineContextCompact: boolean;
 	readonly cacheWriteReadRatio: number;
+	readonly handoffModel: string | null;
+	readonly judgeModel: string | null;
+	readonly summaryModel: string | null;
 }
 
 export const DEFAULT_CONFIG: SolPiConfig = Object.freeze({
@@ -34,6 +37,9 @@ export const DEFAULT_CONFIG: SolPiConfig = Object.freeze({
 	evidencePreservingReducerProvider: DEFAULT_REDUCER_PROVIDER,
 	onlineContextCompact: false,
 	cacheWriteReadRatio: DEFAULT_CACHE_WRITE_READ_RATIO,
+	handoffModel: null,
+	judgeModel: null,
+	summaryModel: null,
 });
 
 const FEATURE_KEYS = [
@@ -43,7 +49,14 @@ const FEATURE_KEYS = [
 	"onlineContextCompact",
 ] as const;
 const STRING_KEYS = ["evidencePreservingReducerModel", "evidencePreservingReducerProvider"] as const;
-const CONFIG_KEYS = new Set<string>(["version", ...FEATURE_KEYS, ...STRING_KEYS, "cacheWriteReadRatio"]);
+const MODEL_KEYS = ["handoffModel", "judgeModel", "summaryModel"] as const;
+const CONFIG_KEYS = new Set<string>([
+	"version",
+	...FEATURE_KEYS,
+	...STRING_KEYS,
+	...MODEL_KEYS,
+	"cacheWriteReadRatio",
+]);
 
 export function findConfigPath(
 	cwd = process.cwd(),
@@ -112,6 +125,9 @@ export function loadSolPiConfig(
 		DEFAULT_REDUCER_PROVIDER,
 		path,
 	);
+	const modelFields = Object.fromEntries(
+		MODEL_KEYS.map((key) => [key, optionalStringConfigValue(record, key, path)]),
+	) as Record<(typeof MODEL_KEYS)[number], string | null>;
 
 	return Object.freeze({
 		...DEFAULT_CONFIG,
@@ -119,7 +135,21 @@ export function loadSolPiConfig(
 		cacheWriteReadRatio,
 		evidencePreservingReducerModel,
 		evidencePreservingReducerProvider,
+		...modelFields,
 	}) as SolPiConfig;
+}
+
+function optionalStringConfigValue(
+	record: Record<string, unknown>,
+	key: (typeof MODEL_KEYS)[number],
+	path: string,
+): string | null {
+	if (!Object.hasOwn(record, key) || record[key] === null) return null;
+	const value = record[key];
+	if (typeof value !== "string" || value.trim().length === 0) {
+		throw new Error(`SoL-Pi config ${key} must be a non-empty string or null: ${path}`);
+	}
+	return value.trim();
 }
 
 function stringConfigValue(

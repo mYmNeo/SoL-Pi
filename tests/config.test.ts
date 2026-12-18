@@ -131,6 +131,37 @@ describe("SoL-Pi config", () => {
 		});
 	});
 
+	it("loads optional Model Switch model keys, including explicit null", () => {
+		const { agentDir, cwd } = fixture();
+		const path = join(agentDir, "sol-pi.json");
+		writeFileSync(
+			path,
+			JSON.stringify({
+				version: 1,
+				handoffModel: "  openai/gpt-6-luna  ",
+				judgeModel: null,
+			}),
+		);
+		expect(loadSolPiConfig(cwd, agentDir, true)).toMatchObject({
+			handoffModel: "openai/gpt-6-luna",
+			judgeModel: null,
+			summaryModel: null,
+		});
+	});
+
+	it.each([
+		["handoffModel", ""],
+		["judgeModel", 12],
+		["summaryModel", false],
+	] as const)("rejects an invalid Model Switch model key: %s=%j", (key, value) => {
+		const { agentDir, cwd } = fixture();
+		const path = join(agentDir, "sol-pi.json");
+		writeFileSync(path, JSON.stringify({ version: 1, [key]: value }));
+		expect(() => loadSolPiConfig(cwd, agentDir, true)).toThrow(
+			`SoL-Pi config ${key} must be a non-empty string or null`,
+		);
+	});
+
 	it("normalizes surrounding whitespace in the EPR reducer route", () => {
 		const { agentDir, cwd } = fixture();
 		const path = join(agentDir, "sol-pi.json");
